@@ -1,4 +1,5 @@
 #include "vcm.slang"
+#include "wavefront.slang"
 #include "merge.slang"
 
 float3 connectVertex(Surface b, float3 p, Mis mis, Vertex v, float vmFactor)
@@ -36,56 +37,66 @@ float3 emitted(int index, float3 d, Mis mis, uint depth)
     return l.intensity.xyz/(1+w);
 }
 
-[shader("compute")]
-[numthreads(64,1,1)]
-void main(uint id : SV_DispatchThreadID)
+Path generate(uint id)
 {
-    if(id >= pc.count) return;
-    uint rng = initSeed(id);
-    float3 d = cameraRay(id,rand2(rng));
-    float3 o = view[0].xyz, throughput = 1, color = 0;
-    bool specularPath = true;
-    Mis mis = {pc.count/cameraPdf(d),0,0};
-    for(uint depth=1; depth<=pc.depth; ++depth)
-    {
-        o += d*eps;
-        Hit h = trace(o,d,farT);
-        if(h.mat >= 0)
-        {
-            float cosine = dot(h.n,-d);
-            if(abs(cosine)<1e-6) break;
-            mis.arrive(h.t+eps,cosine);
-        }
-        int light = emitter(h);
-        if(light >= 0)
-        {
-            if(useVC() || specularPath) color += throughput*emitted(light,d,mis,depth);
-            break;
-        }
-        if(h.mat<0 || depth==pc.depth) break;
-        o += d*h.t;
-        Surface b = surface(h.mat,h.n,-d);
-        if(!b.delta && useVC())
-        {
-            color += throughput*directLighting(b,o,rng,float2(pc.vmFactor+mis.vcm,mis.vc));
-            for(uint j = 0; j < lengths[id]; ++j)
-            {
-                Vertex v = vertices[id+j*pc.count];
-                if(v.positionDepth.w+1+depth > pc.depth) break;
-                color += throughput*connectVertex(b,o,mis,v,pc.vmFactor);
-            }
-        }
-        if(!b.delta && useVM())
-        {
-            color += throughput*gather(o,b,mis,depth);
-            if(pc.algorithm==PPM) break;
-        }
-        Scatter s = scatter(b,false,rng);
-        if(!any(s.weight)) break;
-        mis.bounce(s,pc.vmFactor,pc.vcFactor);
-        specularPath = specularPath && s.specular;
-        throughput *= s.weight;
-        d = s.d;
-    }
-    accumulate(id,color);
+    Path path = {};
+    path.rng = initSeed(id);
+    path.d = cameraRay(id,rand2(path.rng));
+    path.o = view[0].xyz;
+    path.throughput = 1;
+    path.specular = 1;
+    path.o += path.d*eps;
+    path.mis.vcm = pc.count/cameraPdf(path.d);
+    return path;
 }
+
+bool shade(inout Path path, uint id, Hit h, uint depth)
+{
+    if(h.mat >= 0)
+    {
+        float cosine = dot(h.n,-path.d);
+        if(abs(cosine)<1e-6) return false;
+        path.mis.arrive(h.t+eps,cosine);
+    }
+    int light = emitter(h);
+    if(light >= 0)
+    {
+        if(useVC() || path.specular!=0) path.color += path.throughput*emitted(light,path.d,path.mis,depth);
+        return false;
+    }
+    if(h.mat<0 || depth==pc.depth) return false;
+    path.o += path.d*h.t;
+    Surface b = surface(h.mat,h.n,-path.d);
+    if(!b.delta && useVC())
+    {
+        path.color += path.throughput*directLighting(b,path.o,path.rng,float2(pc.vmFactor+path.mis.vcm,path.mis.vc));
+        for(uint j = 0; j < lengths[id]; ++j)
+        {
+            Vertex v = vertices[id+j*pc.count];
+            if(v.positionDepth.w+1+depth > pc.depth) break;
+            path.color += path.throughput*connectVertex(b,path.o,path.mis,v,pc.vmFactor);
+        }
+    }
+    if(!b.delta && useVM())
+    {
+        path.color += path.throughput*gather(path.o,b,path.mis,depth);
+        if(pc.algorithm==PPM) return false;
+    }
+    Scatter s = scatter(b,false,path.rng);
+    if(!any(s.weight)) return false;
+    path.mis.bounce(s,pc.vmFactor,pc.vcFactor);
+    path.specular = uint(path.specular!=0 && s.specular);
+    path.throughput *= s.weight;
+    path.d = s.d;
+    path.o += path.d*eps;
+    return true;
+}
+
+uint pathLimit() { return pc.depth; }
+
+void finishPath(Path path, uint id)
+{
+    accumulate(id,path.color);
+}
+
+#include "schedule.slang"

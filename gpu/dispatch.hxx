@@ -7,7 +7,7 @@ struct Params
     uint width, count, iteration, seed;
     uint algorithm, depth, shapes, lights;
     float radius, vmFactor, vcFactor;
-    uint nodeCount;
+    uint nodeCount, bounce;
 };
 
 struct Row
@@ -25,7 +25,8 @@ float renderGpu(const Config& cfg, int* iterations)
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
     static_assert(sizeof(Row)==16 && sizeof(Vec3f)==12, "Slang buffer layout");
-    Compute gpu(11, sizeof(Params), cfg.rt);
+    bool wave = cfg.wavefront && cfg.mAlgorithm != Config::kEyeLight;
+    Compute gpu(wave ? 15 : 11, sizeof(Params), cfg.rt);
     gpu.checkDispatch(count);
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
@@ -73,7 +74,7 @@ float renderGpu(const Config& cfg, int* iterations)
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
                 cfg.mMaxPathLength, uint(shapes.size()/2), uint(scene.GetLightCount()), 0, 0, 0,
-                uint(mesh.nodes.size())};
+                uint(mesh.nodes.size()),0};
     const bool paired = p.algorithm > Config::kLightTracing;
     constexpr size_t vertexBytes = 5*sizeof(Row);
     size_t capacity = paired ? size_t(count)*(p.depth-1) : 1;
@@ -81,13 +82,33 @@ float renderGpu(const Config& cfg, int* iterations)
     gpu.buffer(6, paired ? count*sizeof(uint) : sizeof(uint));
     bool merge = paired && p.algorithm != Config::kBidirectionalPathTracing;
     gpu.buffer(7, merge ? count*sizeof(uint) : sizeof(uint));
-    vk::Pipeline lightPass, cameraPass, reset;
+    vk::Pipeline lightPass, cameraPass, reset, intersect;
     const std::string path = cfg.rt ? "build/rt-" : "build/";
+    const std::string prefix = wave ? path+"wave-" : path;
+    if(wave)
+    {
+        gpu.buffer(11, size_t(count)*80);  // Path
+        gpu.buffer(12, size_t(count)*32);  // Hit
+        gpu.buffer(13, size_t(count)*2*sizeof(uint));
+        gpu.buffer(14, (p.depth+1)*16, nullptr, true);
+        intersect = gpu.pipeline(path+"intersect.spv");
+    }
     if(merge) reset = gpu.pipeline(path+"reset.spv");
-    if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline(path+"lightpath.spv");
-    if(paired) cameraPass = gpu.pipeline(path+"vertexcm.spv");
+    if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline(prefix+"lightpath.spv");
+    if(paired) cameraPass = gpu.pipeline(prefix+"vertexcm.spv");
     else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline(path+"preview.spv");
-    else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline(path+"pt.spv");
+    else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline(prefix+"pt.spv");
+    auto tracePaths = [&](vk::Pipeline pass, uint maxDepth)
+    {
+        p.bounce = 0;
+        gpu.run(pass,p,count);
+        if(!wave) return;
+        for(p.bounce=1; p.bounce<=maxDepth; ++p.bounce)
+        {
+            gpu.run(intersect,p,count,p.bounce);
+            gpu.run(pass,p,count,p.bounce);
+        }
+    };
     auto elapsed = [&] { return std::chrono::duration<float>(Clock::now()-start).count(); };
     start = Clock::now();
     do
@@ -101,8 +122,8 @@ float renderGpu(const Config& cfg, int* iterations)
             p.vcFactor = p.algorithm == Config::kVertexConnectionMerging ? 1/p.vmFactor : 0;
             gpu.run(reset, p, count);
         }
-        if(lightPass) gpu.run(lightPass, p, count);
-        if(cameraPass) gpu.run(cameraPass, p, count);
+        if(lightPass) tracePaths(lightPass,p.depth-1);
+        if(cameraPass) tracePaths(cameraPass,p.depth);
         gpu.finish();
         ++p.iteration;
     } while(cfg.mMaxTime > 0 ? elapsed() < cfg.mMaxTime : p.iteration < uint(cfg.mIterations));

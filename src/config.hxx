@@ -54,6 +54,7 @@ struct Config
 {
     bool gpu = false;
     bool rt = false;
+    bool wavefront = false;
     std::string mesh;
     int meshMaterial = 5;
     float meshScale = 1;
@@ -227,6 +228,7 @@ void PrintHelp(const char *argv[])
             Config::GetName(Config::Algorithm(i)));
 
     printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
+    printf("    --wavefront  Trace compacted path queues one bounce at a time\n");
     printf("    --rt  Use Vulkan ray queries for triangles\n");
     printf("    --gpu  Use Vulkan compute (make gpu)\n");
     printf("    --size N (square image), --seed N, --threads N, -o file.pfm (linear RGB)\n");
@@ -301,6 +303,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         }
         else if(arg == "--gpu") oConfig.gpu = true;
         else if(arg == "--rt") oConfig.gpu = oConfig.rt = true;
+        else if(arg == "--wavefront") oConfig.gpu = oConfig.wavefront = true;
         else if(arg == "--size" || arg == "--seed" || arg == "--threads")
         {
             int value;

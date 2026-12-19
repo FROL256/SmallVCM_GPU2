@@ -11,6 +11,7 @@ class Compute
     vk::PhysicalDevice physical;
     vk::UniqueDevice device;
     vk::Queue queue;
+    vk::Buffer indirect;
     vk::UniqueCommandPool pool;
     vk::CommandBuffer cmd;
     vk::UniqueDescriptorPool descriptors;
@@ -65,7 +66,7 @@ public:
         for(uint i = 0; i < count; ++i)
             entries.emplace_back(i, storage, 1, compute);
         auto asType = vk::DescriptorType::eAccelerationStructureKHR;
-        if(rt) entries.emplace_back(count, asType, 1, compute);
+        if(rt) entries.emplace_back(20, asType, 1, compute);
         bindings = device->createDescriptorSetLayoutUnique({{}, uint(entries.size()), entries.data()});
         vk::DescriptorPoolSize sizes[] = {{storage,count},{asType,1}};
         descriptors = device->createDescriptorPoolUnique({{}, 1, rt ? 2u : 1u, sizes});
@@ -103,11 +104,14 @@ public:
         return ptr;
     }
 
-    void* buffer(uint slot, size_t bytes, const void* src = nullptr)
+    void* buffer(uint slot, size_t bytes, const void* src = nullptr, bool commands = false)
     {
         if(bytes > physical.getProperties().limits.maxStorageBufferRange)
             throw std::runtime_error("Buffer exceeds maxStorageBufferRange");
-        void* ptr = allocate(bytes,src,vk::BufferUsageFlagBits::eStorageBuffer);
+        vk::BufferUsageFlags usage = vk::BufferUsageFlagBits::eStorageBuffer;
+        if(commands) usage |= vk::BufferUsageFlagBits::eIndirectBuffer;
+        void* ptr = allocate(bytes,src,usage);
+        if(commands) indirect = *buffers.back();
         vk::DescriptorBufferInfo info(*buffers.back(), 0, bytes);
         vk::WriteDescriptorSet write(set, slot, 0, 1, storage, nullptr, &info);
         device->updateDescriptorSets(write, {});
@@ -143,15 +147,17 @@ public:
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, *layout, 0, set, {});
     }
 
-    template<class Params> void run(vk::Pipeline pipeline, const Params& params, uint count)
+    template<class Params> void run(vk::Pipeline pipeline, const Params& params, uint count, uint bounce = 0)
     {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline);
         cmd.pushConstants(*layout, compute, 0, sizeof(params), &params);
-        cmd.dispatch((count+63)/64, 1, 1);
+        if(bounce) cmd.dispatchIndirect(indirect,bounce*16);
+        else cmd.dispatch((count+63)/64, 1, 1);
         auto stage = vk::PipelineStageFlagBits::eComputeShader;
         vk::MemoryBarrier barrier(vk::AccessFlagBits::eShaderWrite,
-            vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite);
-        cmd.pipelineBarrier(stage, stage, {}, barrier, {}, {});
+            vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite | vk::AccessFlagBits::eIndirectCommandRead);
+        cmd.pipelineBarrier(stage | vk::PipelineStageFlagBits::eDrawIndirect,
+                            stage | vk::PipelineStageFlagBits::eDrawIndirect, {}, barrier, {}, {});
     }
 
     void finish()

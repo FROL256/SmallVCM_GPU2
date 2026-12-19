@@ -7,6 +7,7 @@ import numpy as np
 
 p = argparse.ArgumentParser()
 p.add_argument('--binary', default='./smallvcm')
+p.add_argument('--wavefront', action='store_true')
 p.add_argument('--rt', action='store_true')
 p.add_argument('--reuse-cpu', action='store_true', help='Use existing reference files for identical inputs')
 p.add_argument('--gpu', action='store_true')
@@ -26,6 +27,8 @@ def render(label, seed):
            '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
     if label == 'gpu':
         cmd.append('--rt' if args.rt else '--gpu')
+        if args.wavefront:
+            cmd.append('--wavefront')
     if args.mesh:
         cmd.extend(['--mesh', args.mesh])
     start = time.monotonic()

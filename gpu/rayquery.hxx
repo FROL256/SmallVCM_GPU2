@@ -62,7 +62,7 @@ void Compute::buildScene(const Mesh& mesh)
     finish();
 
     vk::WriteDescriptorSetAccelerationStructureKHR handle(1,&*structures.back());
-    vk::WriteDescriptorSet write(set,11,0,1,vk::DescriptorType::eAccelerationStructureKHR);
+    vk::WriteDescriptorSet write(set,20,0,1,vk::DescriptorType::eAccelerationStructureKHR);
     write.pNext = &handle;
     device->updateDescriptorSets(write,{});
 }

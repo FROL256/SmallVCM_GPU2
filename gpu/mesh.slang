@@ -1,7 +1,7 @@
 [[vk::binding(8)]] ByteAddressBuffer positions;
 [[vk::binding(9)]] StructuredBuffer<uint4> faces;
 #ifdef RAY_QUERY
-[[vk::binding(11)]] RaytracingAccelerationStructure sceneAS;
+[[vk::binding(20)]] RaytracingAccelerationStructure sceneAS;
 
 void traceMesh(float3 o, float3 d, inout Hit hit)
 {
