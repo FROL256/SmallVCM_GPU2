@@ -3,6 +3,7 @@ struct Params
     uint width, count, iteration, seed;
     uint algorithm, depth, shapes, lights;
     float radius, vmFactor, vcFactor;
+    uint nodeCount;
 };
 [[vk::push_constant]] ConstantBuffer<Params> pc;
 [[vk::binding(0)]] StructuredBuffer<float4> view;
@@ -59,6 +60,15 @@ struct Hit
     float3 n;
 };
 
+float triangleT(float3 v, float3 u, float3 w, float3 n, float3 d)
+{
+    float3 s = float3(dot(cross(w,u),d),dot(cross(u,v),d),dot(cross(v,w),d));
+    if(any(s<0) && any(s>=0)) return -1;
+    return dot(n,v)/dot(n,d);
+}
+
+#include "mesh.slang"
+
 Hit trace(float3 o, float3 d, float limit)
 {
     Hit hit = {limit,-1,0};
@@ -80,11 +90,8 @@ Hit trace(float3 o, float3 d, float limit)
         }
         else
         {
-            float3 u = b.xyz-o, w = shapes[4*i+2].xyz-o;
-            float3 s = float3(dot(cross(w,u),d),dot(cross(u,v),d),dot(cross(v,w),d));
-            if(any(s<0) && any(s>=0)) continue;
             n = shapes[4*i+3].xyz;
-            t = dot(n,v)/dot(n,d);
+            t = triangleT(v,b.xyz-o,shapes[4*i+2].xyz-o,n,d);
         }
         if(t > 0 && t < hit.t)
         {
@@ -93,6 +100,7 @@ Hit trace(float3 o, float3 d, float limit)
             hit.n = n;
         }
     }
+    traceMesh(o,d,hit);
     return hit;
 }
 

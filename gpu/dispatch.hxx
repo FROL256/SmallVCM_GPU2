@@ -7,6 +7,7 @@ struct Params
     uint width, count, iteration, seed;
     uint algorithm, depth, shapes, lights;
     float radius, vmFactor, vcFactor;
+    uint nodeCount;
 };
 
 struct Row
@@ -24,7 +25,7 @@ float renderGpu(const Config& cfg, int* iterations)
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
     static_assert(sizeof(Row)==16 && sizeof(Vec3f)==12, "Slang buffer layout");
-    Compute gpu(8, sizeof(Params));
+    Compute gpu(11, sizeof(Params));
     gpu.checkDispatch(count);
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
@@ -32,6 +33,7 @@ float renderGpu(const Config& cfg, int* iterations)
         for(int i = 0; i < 4; ++i)
             view.push_back({Vec3f(m.Get(i,0),m.Get(i,1),m.Get(i,2)), m.Get(i,3)});
     gpu.upload(0, view);
+    const Mesh* mesh = nullptr;
     std::vector<Row> shapes;
     for(auto object : dynamic_cast<GeometryList&>(*scene.mGeometry).mGeometry)
     {
@@ -39,9 +41,21 @@ float renderGpu(const Config& cfg, int* iterations)
             shapes.insert(shapes.end(), {{t->p[0], float(t->matID)}, {t->p[1],0}, {t->p[2],0}, {t->mNormal,0}});
         else if(auto s = dynamic_cast<Sphere*>(object))
             shapes.insert(shapes.end(), {{s->center,float(s->matID)}, {Vec3f(0),s->radius}, {}, {}});
+        else if(auto m = dynamic_cast<Mesh*>(object)) mesh = m;
         else throw std::runtime_error("Unknown geometry");
     }
     gpu.upload(1, shapes);
+    static_assert(sizeof(Mesh::Node)==40 && sizeof(Mesh::Face)==16, "Mesh layout");
+    if(mesh)
+    {
+        gpu.upload(8, mesh->positions);
+        gpu.upload(9, mesh->faces);
+        gpu.upload(10, mesh->nodes);
+    }
+    else
+    {
+        for(uint i=8; i<=10; ++i) gpu.buffer(i,16);
+    }
     auto rgb = static_cast<Vec3f*>(gpu.buffer(2, count*sizeof(Vec3f)));
     std::vector<Row> materials, lights;
     for(int i = 0; i < scene.GetMaterialCount(); ++i)
@@ -68,7 +82,8 @@ float renderGpu(const Config& cfg, int* iterations)
     gpu.upload(3, materials);
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
-                cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount()), 0, 0, 0};
+                cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount()), 0, 0, 0,
+                mesh ? uint(mesh->nodes.size()) : 0};
     const bool paired = p.algorithm > Config::kLightTracing;
     constexpr size_t vertexBytes = 5*sizeof(Row);
     size_t capacity = paired ? size_t(count)*(p.depth-1) : 1;
