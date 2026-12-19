@@ -6,6 +6,7 @@ struct Params
 {
     uint width, count, iteration, seed;
     uint algorithm, depth, shapes, lights;
+    float radius, vmFactor, vcFactor;
 };
 
 struct Row
@@ -18,12 +19,11 @@ float renderGpu(const Config& cfg)
 {
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
-    if(cfg.mAlgorithm > Config::kLightTracing && cfg.mAlgorithm != Config::kBidirectionalPathTracing) throw std::runtime_error("GPU algorithm unavailable");
     const Scene& scene = *cfg.mScene;
     const Camera& camera = scene.mCamera;
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
-    Compute gpu(7, sizeof(Params));
+    Compute gpu(8, sizeof(Params));
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
     for(auto m : {camera.mRasterToWorld, camera.mWorldToRaster})
@@ -70,7 +70,10 @@ float renderGpu(const Config& cfg)
     const bool paired = p.algorithm > Config::kLightTracing;
     gpu.buffer(5, paired ? size_t(count)*(p.depth-1)*80 : 80);
     gpu.buffer(6, paired ? count*sizeof(uint) : sizeof(uint));
-    vk::Pipeline lightPass, cameraPass;
+    bool merge = paired && p.algorithm != Config::kBidirectionalPathTracing;
+    gpu.buffer(7, merge ? count*sizeof(uint) : sizeof(uint));
+    vk::Pipeline lightPass, cameraPass, reset;
+    if(merge) reset = gpu.pipeline("build/reset.spv");
     if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline("build/lightpath.spv");
     if(paired) cameraPass = gpu.pipeline("build/vertexcm.spv");
     else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline("build/preview.spv");
@@ -80,6 +83,14 @@ float renderGpu(const Config& cfg)
     do
     {
         gpu.begin();
+        if(merge)
+        {
+            float base = cfg.mRadiusFactor * scene.mSceneSphere.mSceneRadius;
+            p.radius = std::max(1e-7f, base/std::pow(float(p.iteration+1),.5f*(1-cfg.mRadiusAlpha)));
+            p.vmFactor = PI_F * p.radius * p.radius * count;
+            p.vcFactor = p.algorithm == Config::kVertexConnectionMerging ? 1/p.vmFactor : 0;
+            gpu.run(reset, p, count);
+        }
         if(lightPass) gpu.run(lightPass, p, count);
         if(cameraPass) gpu.run(cameraPass, p, count);
         gpu.finish();

@@ -2,6 +2,7 @@ struct Params
 {
     uint width, count, iteration, seed;
     uint algorithm, depth, shapes, lights;
+    float radius, vmFactor, vcFactor;
 };
 [[vk::push_constant]] ConstantBuffer<Params> pc;
 [[vk::binding(0)]] StructuredBuffer<float4> view;

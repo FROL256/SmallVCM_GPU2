@@ -1,4 +1,5 @@
 #include "vcm.slang"
+#include "merge.slang"
 
 float3 connectVertex(Surface b, float3 p, Mis mis, Vertex v, float vmFactor)
 {
@@ -31,7 +32,7 @@ float3 emitted(int index, float3 d, Mis mis, uint depth)
         pdf = l.origin.w;
         emission = pdf*c/pi;
     }
-    float w = depth == 1 ? 0 : (pdf*mis.vcm+emission*mis.vc)/pc.lights;
+    float w = depth == 1 || !useVC() ? 0 : (pdf*mis.vcm+emission*mis.vc)/pc.lights;
     return l.intensity.xyz/(1+w);
 }
 
@@ -43,6 +44,7 @@ void main(uint id : SV_DispatchThreadID)
     uint rng = initSeed(id);
     float3 d = cameraRay(id,rand2(rng));
     float3 o = view[0].xyz, throughput = 1, color = 0;
+    bool specularPath = true;
     Mis mis = {pc.count/cameraPdf(d),0,0};
     for(uint depth=1; depth<=pc.depth; ++depth)
     {
@@ -57,25 +59,31 @@ void main(uint id : SV_DispatchThreadID)
         int light = emitter(h);
         if(light >= 0)
         {
-            color += throughput*emitted(light,d,mis,depth);
+            if(useVC() || specularPath) color += throughput*emitted(light,d,mis,depth);
             break;
         }
         if(h.mat<0 || depth==pc.depth) break;
         o += d*h.t;
         Surface b = surface(h.mat,h.n,-d);
-        if(!b.delta)
+        if(!b.delta && useVC())
         {
-            color += throughput*directLighting(b,o,rng,float2(mis.vcm,mis.vc));
+            color += throughput*directLighting(b,o,rng,float2(pc.vmFactor+mis.vcm,mis.vc));
             for(uint j = 0; j < lengths[id]; ++j)
             {
                 Vertex v = vertices[id+j*pc.count];
                 if(v.positionDepth.w+1+depth > pc.depth) break;
-                color += throughput*connectVertex(b,o,mis,v,0);
+                color += throughput*connectVertex(b,o,mis,v,pc.vmFactor);
             }
+        }
+        if(!b.delta && useVM())
+        {
+            color += throughput*gather(o,b,mis,depth);
+            if(pc.algorithm==3) break;
         }
         Scatter s = scatter(b,false,rng);
         if(!any(s.weight)) break;
-        mis.bounce(s,0,0);
+        mis.bounce(s,pc.vmFactor,pc.vcFactor);
+        specularPath = specularPath && s.specular;
         throughput *= s.weight;
         d = s.d;
     }

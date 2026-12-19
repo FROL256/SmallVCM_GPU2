@@ -68,6 +68,7 @@ void main(uint id : SV_DispatchThreadID)
     }
     float3 flux = l.intensity.xyz*(cosine*pc.lights/emission);
     Mis mis = {directPdf/emission,l.delta() ? 0 : cosine*pc.lights/emission,0};
+    mis.vm = mis.vc*pc.vcFactor;
     uint stored = 0;
     for(uint depth = 1; depth < pc.depth; ++depth)
     {
@@ -82,13 +83,20 @@ void main(uint id : SV_DispatchThreadID)
         {
             Vertex v = {float4(o,depth),float4(h.n,h.mat),float4(-d,b.continuation),
                         float4(flux,0),float4(mis.vcm,mis.vc,mis.vm,0)};
-            vertices[id + stored*pc.count] = v;
+            uint index = id + stored*pc.count;
+            if(useVM())
+            {
+                uint next;
+                InterlockedExchange(heads[bucket(cellOf(o))],index,next);
+                v.weights.w = asfloat(next);
+            }
+            vertices[index] = v;
             ++stored;
         }
-        if(!b.delta) connectCamera(o,b,flux,mis,0);
+        if(!b.delta && (useVC() || pc.algorithm==2)) connectCamera(o,b,flux,mis,pc.vmFactor);
         Scatter s = scatter(b,true,rng);
         if(!any(s.weight)) break;
-        mis.bounce(s,0,0);
+        mis.bounce(s,pc.vmFactor,pc.vcFactor);
         d = s.d;
         flux *= s.weight;
     }

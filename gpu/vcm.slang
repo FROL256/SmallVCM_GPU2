@@ -45,3 +45,18 @@ struct Vertex
 };
 [[vk::binding(5)]] RWStructuredBuffer<Vertex> vertices;
 [[vk::binding(6)]] RWStructuredBuffer<uint> lengths;
+
+[[vk::binding(7)]] RWStructuredBuffer<uint> heads;
+bool useVC() { return pc.algorithm==5 || pc.algorithm==6; }
+bool useVM() { return pc.vmFactor > 0; }
+
+uint bucket(int3 cell)
+{
+    uint3 key = uint3(cell)*uint3(73856093,19349663,83492791);
+    return (key.x^key.y^key.z)%pc.count;
+}
+
+int3 cellOf(float3 p)
+{
+    return int3(floor(p/(2*pc.radius)));
+}
