@@ -52,6 +52,7 @@
 // Renderer configuration, holds algorithm, scene, and all other settings
 struct Config
 {
+    float roughness = 0;
     bool gpu = false;
     bool rt = false;
     bool wavefront = false;
@@ -227,6 +228,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --roughness sigma   Oren-Nayar diffuse roughness in radians [0, pi/2]\n");
     printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
     printf("    --wavefront  Trace compacted path queues one bounce at a time\n");
     printf("    --rt  Use Vulkan ray queries for triangles\n");
@@ -284,6 +286,11 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--report")
         {
             oConfig.mFullReport = true;
+        }
+        else if(arg == "--roughness")
+        {
+            if(++i == argc || !(std::istringstream(argv[i]) >> oConfig.roughness) ||
+               oConfig.roughness < 0 || oConfig.roughness > .5f*PI_F) return;
         }
         else if(arg == "--mesh")
         {
@@ -417,6 +424,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     // Load scene
     Scene *scene = new Scene;
     scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
+    for(auto& mat : scene->mMaterials) mat.SetRoughness(oConfig.roughness);
     oConfig.addMesh(*scene);
     scene->BuildSceneSphere();
 

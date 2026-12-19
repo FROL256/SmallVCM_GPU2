@@ -224,6 +224,7 @@ void FullReport(const Config &aConfig)
     {
         Scene  scene;
         scene.LoadCornellBox(config.mResolution, g_SceneConfigs[sceneID]);
+        for(auto& mat : scene.mMaterials) mat.SetRoughness(config.roughness);
         config.addMesh(scene);
         scene.BuildSceneSphere();
         config.mScene = &scene;

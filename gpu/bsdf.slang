@@ -1,6 +1,6 @@
 struct Material
 {
-    float4 diffuse, phong, mirror;
+    float4 diffuse, phong, mirror, orenNayar;
 };
 [[vk::binding(3)]] StructuredBuffer<Material> materials;
 
@@ -66,7 +66,10 @@ Eval evaluate(Surface b, float3 wo, bool sampledPhong = false)
     bool front = b.cosine >= 1e-6 && c >= 1e-6;
     if(front)
     {
-        e.f = b.m.diffuse.xyz/pi;
+        float tangent = max(0,dot(b.wi,wo)-b.cosine*c);
+        float angular = tangent/max(b.cosine,c);
+        float2 coeff = b.m.orenNayar.xy;
+        e.f = b.m.diffuse.xyz*((coeff.x + coeff.y*angular)/pi);
         e.pdf = b.prob.x*c/pi;
         e.reversePdf = b.prob.x*b.cosine/pi;
     }

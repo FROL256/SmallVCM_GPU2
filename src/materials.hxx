@@ -48,7 +48,18 @@ public:
         mPhongExponent      = 1.f;
         mMirrorReflectance  = Vec3f(0);
         mIOR = -1.f;
+        SetRoughness(0);
     }
+
+    // Oren--Nayar coefficients, with sigma in radians.
+    void SetRoughness(float sigma)
+    {
+        float variance = sigma*sigma;
+        mDiffuseA = 1.f - .5f*variance/(variance+.33f);
+        mDiffuseB = .45f*variance/(variance+.09f);
+    }
+
+    float mDiffuseA, mDiffuseB;
 
     // diffuse is simply added to the others
     Vec3f mDiffuseReflectance;

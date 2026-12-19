@@ -271,6 +271,15 @@ private:
     // and return BSDF factor, generated direction in local coordinates, and PDF
     ////////////////////////////////////////////////////////////////////////////
 
+    Vec3f DiffuseFactor(const Material& mat, const Vec3f& wo) const
+    {
+        // cos(delta_phi) sin(alpha) tan(beta) in the local shading frame.
+        const Vec3f& wi = mLocalDirFix;
+        float tangent = std::max(0.f, wi.x*wo.x + wi.y*wo.y);
+        float angular = tangent/std::max(wi.z,wo.z);
+        return mat.mDiffuseReflectance * (INV_PI_F*(mat.mDiffuseA + mat.mDiffuseB*angular));
+    }
+
     Vec3f SampleDiffuse(
         const Material &aMaterial,
         const Vec2f    &aRndTuple,
@@ -284,7 +293,7 @@ private:
         oLocalDirGen = SampleCosHemisphereW(aRndTuple, &unweightedPdfW);
         oPdfW += unweightedPdfW * mProbabilities.diffProb;
 
-        return aMaterial.mDiffuseReflectance * INV_PI_F;
+        return DiffuseFactor(aMaterial,oLocalDirGen);
     }
 
     Vec3f SamplePhong(
@@ -408,7 +417,7 @@ private:
         if(oReversePdfW)
             *oReversePdfW += mProbabilities.diffProb * std::max(0.f, mLocalDirFix.z * INV_PI_F);
 
-        return aMaterial.mDiffuseReflectance * INV_PI_F;
+        return DiffuseFactor(aMaterial,aLocalDirGen);
     }
 
     Vec3f EvaluatePhong(

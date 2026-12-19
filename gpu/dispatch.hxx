@@ -55,7 +55,8 @@ float renderGpu(const Config& cfg, int* iterations)
         auto it = scene.mMaterial2Light.find(i);
         int emitter = it == scene.mMaterial2Light.end() ? -1 : it->second;
         materials.insert(materials.end(), {{m.mDiffuseReflectance,float(emitter)},
-            {m.mPhongReflectance,m.mPhongExponent}, {m.mMirrorReflectance,m.mIOR}});
+            {m.mPhongReflectance,m.mPhongExponent}, {m.mMirrorReflectance,m.mIOR},
+            {Vec3f(m.mDiffuseA,m.mDiffuseB,0),0}});
     }
     for(auto light : scene.mLights)
     {
