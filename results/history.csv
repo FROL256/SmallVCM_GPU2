@@ -10,3 +10,8 @@ e75af64,3967608,4835,4854,17,19,0,36,36,"Use integer photon links, guard dispatc
 3967608,54b702e,4854,4854,0,0,0,0,0,Record signed RGB deltas and compare tile means against independent CPU noise
 54b702e,51d2384,4854,5051,0,197,0,197,197,"Add CPU indexed OBJ geometry, transforms, material selection and stackless BVH with intersection tests"
 51d2384,ad9f0bb,5051,5123,3,75,3,81,78,Traverse shared indexed mesh BVH in Slang; pass six CPU comparisons with pyramid
+ad9f0bb,c1a0c0f,5123,5123,0,0,0,0,0,"Publish reproducible LOC history, 36 CPU/GPU comparisons and Vulkan build instructions"
+c1a0c0f,d7982ba,5123,5123,0,0,0,0,0,Keep the Vulkan experiment in a standalone LaTeX report
+d7982ba,1944f9f,5123,5123,19,23,23,65,42,"Use one software BVH for room and imported triangles, retain analytic spheres"
+1944f9f,2f81176,5123,5243,18,122,2,142,140,Trace all triangle geometry through Vulkan ray queries with optional --rt; check 36 cases
+2f81176,93272cf,5243,5370,64,197,70,331,261,Share shading between megakernels and compacted indirect Vulkan wavefront queues for all six algorithms

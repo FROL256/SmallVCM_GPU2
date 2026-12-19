@@ -19,9 +19,12 @@ p.add_argument('--mesh')
 args = p.parse_args()
 root = pathlib.Path('build/check') / f'{args.size}x{args.iterations}' / (pathlib.Path(args.mesh).stem if args.mesh else 'original')
 root.mkdir(parents=True, exist_ok=True)
+variant = ('wave' if args.wavefront else 'mega') + ('-rt' if args.rt else '-sw')
+args.gpu = args.gpu or args.rt or args.wavefront
 
 def render(label, seed):
-    dest = root / f'{scene}-{alg}-{label}.pfm'
+    suffix = variant if label == 'gpu' else label
+    dest = root / f'{scene}-{alg}-{suffix}.pfm'
 
     cmd = [args.binary, '-s', scene, '-a', alg, '--size', str(args.size),
            '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
@@ -35,7 +38,9 @@ def render(label, seed):
     if label == 'gpu' or not args.reuse_cpu:
         dest.unlink(missing_ok=True)
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
-    elapsed.append(time.monotonic() - start)
+        elapsed.append(time.monotonic() - start)
+    else:
+        elapsed.append('cached')
     with dest.open('rb') as f:
         assert f.readline() == b'PF\n'
         assert list(map(int, f.readline().split())) == [args.size]*2
@@ -74,7 +79,7 @@ for scene in args.scenes:
             local_cpu = rmse(tiles(a), tiles(b))
             local_gpu = rmse(tiles(a), tiles(g))
             ok = ok and local_gpu <= 2*local_cpu
-            np.save(root / f'{scene}-{alg}-delta.npy', g-(a+b)/2)
+            np.save(root / f'{scene}-{alg}-{variant}-delta.npy', g-(a+b)/2)
             row.extend([luminance(g), err, local_cpu, local_gpu, 'ok' if ok else 'review'])
             if not ok:
                 failed.append((scene, alg))
