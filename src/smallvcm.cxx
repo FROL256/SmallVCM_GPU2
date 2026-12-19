@@ -38,6 +38,9 @@
 #include "vertexcm.hxx"
 #include "html_writer.hxx"
 #include "config.hxx"
+#ifdef USE_VULKAN
+#include "../gpu/dispatch.hxx"
+#endif
 
 #ifndef NO_OMP
 #include <omp.h>
@@ -53,6 +56,14 @@ float render(
     const Config &aConfig,
     int *oUsedIterations = NULL)
 {
+    if(aConfig.gpu)
+    {
+#ifdef USE_VULKAN
+        return renderGpu(aConfig);
+#else
+        throw std::runtime_error("Rebuild with make gpu");
+#endif
+    }
     // Set number of used threads
 #ifndef NO_OMP
     omp_set_num_threads(aConfig.mNumThreads);

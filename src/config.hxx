@@ -51,6 +51,7 @@
 // Renderer configuration, holds algorithm, scene, and all other settings
 struct Config
 {
+    bool gpu = false;
     enum Algorithm
     {
         kEyeLight,
@@ -209,6 +210,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --gpu  Use Vulkan compute (make gpu)\n");
     printf("    --size N (square image), --seed N, --threads N, -o file.pfm (linear RGB)\n");
     printf("    -t  Number of seconds to run the algorithm\n");
     printf("    -i  Number of iterations to run the algorithm (default 1)\n");
@@ -263,6 +265,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         {
             oConfig.mFullReport = true;
         }
+        else if(arg == "--gpu") oConfig.gpu = true;
         else if(arg == "--size" || arg == "--seed" || arg == "--threads")
         {
             int value;

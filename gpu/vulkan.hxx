@@ -1,0 +1,127 @@
+#pragma once
+#include <vulkan/vulkan.hpp>
+#include <fstream>
+#include <iostream>
+
+class Compute
+{
+    vk::UniqueInstance instance;
+    vk::PhysicalDevice physical;
+    vk::UniqueDevice device;
+    vk::Queue queue;
+    vk::UniqueCommandPool pool;
+    vk::CommandBuffer cmd;
+    vk::UniqueDescriptorPool descriptors;
+    vk::UniqueDescriptorSetLayout bindings;
+    vk::DescriptorSet set;
+    vk::UniquePipelineLayout layout;
+    std::vector<vk::UniqueDeviceMemory> allocations;
+    std::vector<vk::UniqueBuffer> buffers;
+    std::vector<vk::UniquePipeline> pipelines;
+    static constexpr auto storage = vk::DescriptorType::eStorageBuffer;
+    static constexpr auto compute = vk::ShaderStageFlagBits::eCompute;
+public:
+    Compute(uint count, uint pushBytes)
+    {
+        vk::ApplicationInfo app("SmallVCM", 1, nullptr, 0, VK_API_VERSION_1_2);
+        instance = vk::createInstanceUnique({{}, &app});
+        for(auto p : instance->enumeratePhysicalDevices())
+        {
+            if(p.getProperties().deviceType == vk::PhysicalDeviceType::eCpu) continue;
+            physical = p;
+            break;
+        }
+        if(!physical) throw std::runtime_error("No Vulkan GPU");
+        std::cerr << "Vulkan: " << physical.getProperties().deviceName.data() << '\n';
+        auto families = physical.getQueueFamilyProperties();
+        uint family = 0;
+        while(!(families.at(family).queueFlags & vk::QueueFlagBits::eCompute)) ++family;
+        float priority = 1;
+        vk::DeviceQueueCreateInfo q({}, family, 1, &priority);
+        device = physical.createDeviceUnique({{}, 1, &q});
+        queue = device->getQueue(family, 0);
+        pool = device->createCommandPoolUnique({vk::CommandPoolCreateFlagBits::eResetCommandBuffer, family});
+        cmd = device->allocateCommandBuffers({*pool, vk::CommandBufferLevel::ePrimary, 1})[0];
+
+        std::vector<vk::DescriptorSetLayoutBinding> entries;
+        for(uint i = 0; i < count; ++i)
+            entries.emplace_back(i, storage, 1, compute);
+        bindings = device->createDescriptorSetLayoutUnique({{}, count, entries.data()});
+        vk::DescriptorPoolSize size(storage, count);
+        descriptors = device->createDescriptorPoolUnique({{}, 1, 1, &size});
+        set = device->allocateDescriptorSets({*descriptors, 1, &*bindings})[0];
+        vk::PushConstantRange range(compute, 0, pushBytes);
+        layout = device->createPipelineLayoutUnique({{}, 1, &*bindings, 1, &range});
+    }
+
+    void* buffer(uint slot, size_t bytes, const void* src = nullptr)
+    {
+        if(bytes > physical.getProperties().limits.maxStorageBufferRange)
+            throw std::runtime_error("Buffer exceeds maxStorageBufferRange");
+        buffers.push_back(device->createBufferUnique({{}, bytes, vk::BufferUsageFlagBits::eStorageBuffer}));
+        auto buf = *buffers.back();
+        auto req = device->getBufferMemoryRequirements(buf);
+        auto mem = physical.getMemoryProperties();
+        auto flags = vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent;
+        uint i = 0;
+        for(; i < mem.memoryTypeCount; ++i)
+            if((req.memoryTypeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & flags) == flags) break;
+        if(i == mem.memoryTypeCount) throw std::runtime_error("No coherent memory");
+        allocations.push_back(device->allocateMemoryUnique({req.size, i}));
+        auto allocation = *allocations.back();
+        device->bindBufferMemory(buf, allocation, 0);
+        void* ptr = device->mapMemory(allocation, 0, bytes);
+        if(src) memcpy(ptr, src, bytes);
+        else memset(ptr, 0, bytes);
+        vk::DescriptorBufferInfo info(buf, 0, bytes);
+        vk::WriteDescriptorSet write(set, slot, 0, 1, storage, nullptr, &info);
+        device->updateDescriptorSets(write, {});
+        return ptr;
+    }
+
+    template<class T> void upload(uint slot, const std::vector<T>& data)
+    {
+        buffer(slot, data.size()*sizeof(T), data.data());
+    }
+
+    vk::Pipeline pipeline(const std::string& path)
+    {
+        std::ifstream file(path, std::ios::binary | std::ios::ate);
+        if(!file || file.tellg() <= 0) throw std::runtime_error("Cannot load " + path);
+        std::vector<uint> code(size_t(file.tellg())/4);
+        file.seekg(0);
+        if(!file.read((char*)code.data(), code.size()*4)) throw std::runtime_error(path);
+        auto module = device->createShaderModuleUnique({{}, code.size()*4, code.data()});
+        vk::PipelineShaderStageCreateInfo stage({}, compute, *module, "main");
+        pipelines.push_back(device->createComputePipelineUnique({}, {{}, stage, *layout}).value);
+        return *pipelines.back();
+    }
+
+    void begin()
+    {
+        cmd.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, *layout, 0, set, {});
+    }
+
+    template<class Params> void run(vk::Pipeline pipeline, const Params& params, uint count)
+    {
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline);
+        cmd.pushConstants(*layout, compute, 0, sizeof(params), &params);
+        cmd.dispatch((count+63)/64, 1, 1);
+        auto stage = vk::PipelineStageFlagBits::eComputeShader;
+        vk::MemoryBarrier barrier(vk::AccessFlagBits::eShaderWrite,
+            vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite);
+        cmd.pipelineBarrier(stage, stage, {}, barrier, {}, {});
+    }
+
+    void finish()
+    {
+        vk::MemoryBarrier barrier(vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eHostRead);
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
+                            vk::PipelineStageFlagBits::eHost, {}, barrier, {}, {});
+        cmd.end();
+        vk::SubmitInfo submit(0, nullptr, nullptr, 1, &cmd);
+        queue.submit(submit);
+        queue.waitIdle();
+    }
+};
