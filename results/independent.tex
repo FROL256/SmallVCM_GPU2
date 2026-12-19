@@ -1,0 +1,16 @@
+\documentclass[10pt]{article}
+\usepackage[margin=24mm]{geometry}
+\begin{document}
+\section*{Independent Vulkan port of SmallVCM}
+We started from the CPU implementation (\texttt{a13690f}). The Codex agent had read the description of earlier ports in the supplementary material during planning. It used neither their source code nor their generated shaders, tests or reference images. The host uses Vulkan-Hpp and the compute shaders are written in Slang.
+
+\paragraph{Base port.}
+The first version (\texttt{3967608}) supports PT, LT, BPT, PPM, BPM and VCM. Each invocation traces a subpath in a loop. Light and camera paths run in separate passes. This version tests room triangles and analytic spheres directly. The mesh extension (\texttt{ad9f0bb}) adds indexed OBJ geometry and a CPU-built BVH traversed on both processors.
+\input{smallvcm_independent.tex}
+
+\paragraph{Accounting.}
+We compare Git snapshots using \texttt{cloc --diff}, counting Slang as HLSL. Dedicated eye-light files, build rules, tools and tests are separate from the renderer. The original source measures 4,005 code lines with this setup, three more than reported in the earlier supplement. The cause remains unresolved. Direct comparison of the original and final snapshots counts each surviving change once, including lines revised during mesh support.
+
+\paragraph{Verification.}
+We compared linear RGB images on a Radeon 8060S with two independently seeded CPU runs. For the base port at $192\times192$ and 128 iterations, the maximum difference in mean luminance from the CPU average across the 24 built-in scene--algorithm pairs was $0.64\%$. All six algorithms also passed on a pyramid and a procedural torus with 147,456 triangles.
+\end{document}
