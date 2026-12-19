@@ -60,4 +60,24 @@ pdflatex -halt-on-error -output-directory=build results/independent.tex
 
 [History](results/history.csv) gives consecutive commit deltas. [The standalone report](results/independent.tex) compares snapshots directly using cloc 1.98 with Slang counted as HLSL. The renderer total includes the CPU CLI changes, hand-written shaders and Vulkan host code. Build rules, separate EL files, tools and test code have their own rows outside this total. The count excludes documentation, OBJ data, generated files and dependencies. The local original measures 4,005 lines without eyelight.hxx. The previous supplementary table reports 4,002. The difference is unresolved. Use the same tool version and source revision when comparing counts.
 
-The original-to-base diff is 852 changed lines. Mesh support adds 278 changes (275 written and three removed). Direct comparison of the original and the first mesh renderer gives 1,121 changes. The final four-variant renderer including meshes gives 1,368 changes relative to the original. Summing consecutive diffs gives 1,709 changes including repeated edits. The four-variant renderer without mesh support was never a separate snapshot. The per-commit totals include rework and depend on commit granularity. LOC measures code volume, without capturing all debugging time. The agent read the paper's description of previous ports during planning. No translator, other ports, generated shaders or verification assets from those ports were used.
+The original-to-base diff is 852 changed lines. Mesh support adds 278 changes (275 written and three removed). Direct comparison of the original and the first mesh renderer gives 1,121 changes. The four-variant snapshot 93272cf including meshes gives 1,368 changes relative to the original. Summing consecutive diffs gives 1,709 changes including repeated edits. The original development path added meshes first. Commit 4466fae on experiment/no-obj reconstructs the four-variant built-in-only scope. The per-commit totals include rework and depend on commit granularity. LOC measures code volume, without capturing all debugging time. The agent read the paper's description of previous ports during planning. No translator, other ports, generated shaders or verification assets from those ports were used.
+
+## Maintenance and timing runs
+
+The separate [LaTeX report](results/independent.tex) includes the proposed paper paragraph and the comparison tables. The paper repository is independent of these commands.
+
+```sh
+make -j4 gpu
+./smallvcm -s 2 -a vcm --wavefront --rt --roughness 0.6 --spot 40 --normals build/normals.pfm -o build/beauty.pfm
+./smallvcm --persistent --rt -a pt -i 16 -o build/persistent.pfm
+python3 tools/maintenance.py
+python3 tools/benchmark.py
+python3 tools/measure.py
+```
+
+- A1 applies an Oren–Nayar roughness in radians to diffuse components. Zero retains Lambertian shading.
+- A2 changes the scene 2 point light into a hard spotlight. The argument is its half-angle in degrees. Intensity inside the cone stays fixed.
+- A3 writes signed world-space hit normals at pixel centers, with zero for misses. Use a separate PFM filename. This pass is independent of the beauty estimator.
+- C selects a persistent PT megakernel with up to 4096 workers on either traversal backend. It cannot be combined with wavefront or report mode.
+
+The maintenance script writes screening data under `build/`. Its optional `--reuse-cpu` flag requires matching cached reference images. The benchmark builds a temporary instrumented copy of 93272cf and writes `build/benchmark.csv`. The timing, maintenance, regression and no-OBJ records in `results/` are frozen snapshots. The measurement script reads the recorded benchmark and Git history to generate timing and LOC summaries. The no-OBJ branch retains all four built-in scene configurations. To repeat its checks, build 4466fae in a separate worktree and run `tools/check.py --gpu` with the four mode combinations in the table above. Use `python3 tools/loc.py a13690f 4466fae --by-backend` for its renderer diff.

@@ -15,6 +15,8 @@ def group(path):
         return 'Tools'
     if name in ('eyelight', 'preview'):
         return 'EL'
+    if '--by-backend' in sys.argv:
+        return 'CPU+CLI' if path.startswith('src/') else 'GPU'
     if name in ('pathtracer', 'pt'):
         return 'PT'
     if name in ('vertexcm', 'hashgrid', 'vcm', 'lightpath', 'merge', 'reset'):

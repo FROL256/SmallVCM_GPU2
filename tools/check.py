@@ -7,6 +7,7 @@ import numpy as np
 
 p = argparse.ArgumentParser()
 p.add_argument('--binary', default='./smallvcm')
+p.add_argument('--persistent', action='store_true')
 p.add_argument('--wavefront', action='store_true')
 p.add_argument('--rt', action='store_true')
 p.add_argument('--reuse-cpu', action='store_true', help='Use existing reference files for identical inputs')
@@ -16,20 +17,30 @@ p.add_argument('--iterations', default=128, type=int)
 p.add_argument('--algorithms', nargs='+', default='pt lt bpt ppm bpm vcm'.split())
 p.add_argument('--scenes', nargs='+', default='0 1 2 3'.split())
 p.add_argument('--mesh')
+p.add_argument('--spot',type=float)
+p.add_argument('--roughness',type=float)
 args = p.parse_args()
 root = pathlib.Path('build/check') / f'{args.size}x{args.iterations}' / (pathlib.Path(args.mesh).stem if args.mesh else 'original')
+extra = []
+for name in ['spot','roughness']:
+    value = getattr(args,name)
+    if value is not None:
+        extra += ['--'+name,str(value)]
+        root = root / f'{name}-{value}'
 root.mkdir(parents=True, exist_ok=True)
-variant = ('wave' if args.wavefront else 'mega') + ('-rt' if args.rt else '-sw')
-args.gpu = args.gpu or args.rt or args.wavefront
+variant = ('persistent' if args.persistent else 'wave' if args.wavefront else 'mega') + ('-rt' if args.rt else '-sw')
+args.gpu = args.gpu or args.rt or args.wavefront or args.persistent
 
 def render(label, seed):
     suffix = variant if label == 'gpu' else label
     dest = root / f'{scene}-{alg}-{suffix}.pfm'
 
-    cmd = [args.binary, '-s', scene, '-a', alg, '--size', str(args.size),
+    cmd = [args.binary, *extra, '-s', scene, '-a', alg, '--size', str(args.size),
            '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
     if label == 'gpu':
         cmd.append('--rt' if args.rt else '--gpu')
+        if args.persistent:
+            cmd.append('--persistent')
         if args.wavefront:
             cmd.append('--wavefront')
     if args.mesh:
