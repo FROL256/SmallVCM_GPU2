@@ -1,5 +1,5 @@
 #pragma once
-#include "vulkan.hxx"
+#include "rayquery.hxx"
 #include <chrono>
 
 struct Params
@@ -25,7 +25,7 @@ float renderGpu(const Config& cfg, int* iterations)
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
     static_assert(sizeof(Row)==16 && sizeof(Vec3f)==12, "Slang buffer layout");
-    Compute gpu(11, sizeof(Params));
+    Compute gpu(11, sizeof(Params), cfg.rt);
     gpu.checkDispatch(count);
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
@@ -34,7 +34,7 @@ float renderGpu(const Config& cfg, int* iterations)
             view.push_back({Vec3f(m.Get(i,0),m.Get(i,1),m.Get(i,2)), m.Get(i,3)});
     gpu.upload(0, view);
     const auto& geometry = dynamic_cast<const GeometryList&>(*scene.mGeometry);
-    Mesh mesh(geometry,true);
+    Mesh mesh(geometry,!cfg.rt);
     std::vector<Row> shapes;
     for(auto object : geometry.mGeometry)
         if(auto sphere = dynamic_cast<Sphere*>(object))
@@ -44,7 +44,8 @@ float renderGpu(const Config& cfg, int* iterations)
     static_assert(sizeof(Mesh::Node)==40 && sizeof(Mesh::Face)==16, "Mesh layout");
     gpu.upload(8, mesh.positions);
     gpu.upload(9, mesh.faces);
-    gpu.upload(10, mesh.nodes);
+    if(cfg.rt) gpu.buildScene(mesh);
+    else gpu.upload(10, mesh.nodes);
     auto rgb = static_cast<Vec3f*>(gpu.buffer(2, count*sizeof(Vec3f)));
     std::vector<Row> materials, lights;
     for(int i = 0; i < scene.GetMaterialCount(); ++i)
@@ -81,11 +82,12 @@ float renderGpu(const Config& cfg, int* iterations)
     bool merge = paired && p.algorithm != Config::kBidirectionalPathTracing;
     gpu.buffer(7, merge ? count*sizeof(uint) : sizeof(uint));
     vk::Pipeline lightPass, cameraPass, reset;
-    if(merge) reset = gpu.pipeline("build/reset.spv");
-    if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline("build/lightpath.spv");
-    if(paired) cameraPass = gpu.pipeline("build/vertexcm.spv");
-    else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline("build/preview.spv");
-    else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline("build/pt.spv");
+    const std::string path = cfg.rt ? "build/rt-" : "build/";
+    if(merge) reset = gpu.pipeline(path+"reset.spv");
+    if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline(path+"lightpath.spv");
+    if(paired) cameraPass = gpu.pipeline(path+"vertexcm.spv");
+    else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline(path+"preview.spv");
+    else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline(path+"pt.spv");
     auto elapsed = [&] { return std::chrono::duration<float>(Clock::now()-start).count(); };
     start = Clock::now();
     do

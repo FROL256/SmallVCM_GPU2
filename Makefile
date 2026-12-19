@@ -14,7 +14,8 @@ unreport:
 	rm *.bmp index.html
 
 .PHONY: gpu
-gpu: build/preview.spv build/pt.spv build/lightpath.spv build/vertexcm.spv build/reset.spv
+passes = preview pt lightpath vertexcm reset
+gpu: $(passes:%=build/%.spv) $(passes:%=build/rt-%.spv)
 gpu: build/host
 	cp build/host smallvcm
 
@@ -25,4 +26,9 @@ build/host: $(wildcard src/* gpu/*.hxx)
 build/%.spv: gpu/%.slang $(wildcard gpu/*.slang)
 	mkdir -p build
 	slangc $< -target spirv -profile spirv_1_5 -entry main -o $@
+	spirv-val --target-env vulkan1.2 $@
+
+build/rt-%.spv: gpu/%.slang $(wildcard gpu/*.slang)
+	mkdir -p build
+	slangc $< -DRAY_QUERY -capability spvRayQueryKHR -target spirv -profile spirv_1_5 -entry main -o $@
 	spirv-val --target-env vulkan1.2 $@

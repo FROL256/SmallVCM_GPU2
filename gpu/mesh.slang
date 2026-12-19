@@ -1,5 +1,25 @@
 [[vk::binding(8)]] ByteAddressBuffer positions;
 [[vk::binding(9)]] StructuredBuffer<uint4> faces;
+#ifdef RAY_QUERY
+[[vk::binding(11)]] RaytracingAccelerationStructure sceneAS;
+
+void traceMesh(float3 o, float3 d, inout Hit hit)
+{
+    if(hit.t <= 1e-8) return;
+    RayDesc ray = {o,1e-8,d,hit.t};
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+    query.TraceRayInline(sceneAS,RAY_FLAG_NONE,255,ray);
+    while(query.Proceed()) {}
+    if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) return;
+    uint4 f = faces[query.CommittedPrimitiveIndex()];
+    float3 a = asfloat(positions.Load3(f.x*12));
+    float3 b = asfloat(positions.Load3(f.y*12));
+    float3 c = asfloat(positions.Load3(f.z*12));
+    hit.t = query.CommittedRayT();
+    hit.mat = int(f.w);
+    hit.n = normalize(cross(b-a,c-a));
+}
+#else
 [[vk::binding(10)]] ByteAddressBuffer nodes;
 
 bool overlaps(float3 o, float3 d, float limit, float3 lo, float3 hi)
@@ -51,3 +71,4 @@ void traceMesh(float3 o, float3 d, inout Hit hit)
         }
     }
 }
+#endif

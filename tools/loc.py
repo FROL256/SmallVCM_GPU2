@@ -21,7 +21,7 @@ def group(path):
         return 'VertexCM'
     if name in ('smallvcm', 'config', 'framebuffer', 'html_writer'):
         return 'Host'
-    if name in ('vulkan', 'dispatch'):
+    if name in ('vulkan', 'dispatch', 'rayquery'):
         return 'Vulkan'
     return 'Shared'
 
