@@ -7,6 +7,7 @@ import numpy as np
 
 p = argparse.ArgumentParser()
 p.add_argument('--binary', default='./smallvcm')
+p.add_argument('--reuse-cpu', action='store_true', help='Use existing reference files for identical inputs')
 p.add_argument('--gpu', action='store_true')
 p.add_argument('--size', default=192, type=int)
 p.add_argument('--iterations', default=128, type=int)
@@ -19,7 +20,7 @@ root.mkdir(parents=True, exist_ok=True)
 
 def render(label, seed):
     dest = root / f'{scene}-{alg}-{label}.pfm'
-    dest.unlink(missing_ok=True)
+
     cmd = [args.binary, '-s', scene, '-a', alg, '--size', str(args.size),
            '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
     if label == 'gpu':
@@ -27,7 +28,9 @@ def render(label, seed):
     if args.mesh:
         cmd.extend(['--mesh', args.mesh])
     start = time.monotonic()
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+    if label == 'gpu' or not args.reuse_cpu:
+        dest.unlink(missing_ok=True)
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
     elapsed.append(time.monotonic() - start)
     with dest.open('rb') as f:
         assert f.readline() == b'PF\n'

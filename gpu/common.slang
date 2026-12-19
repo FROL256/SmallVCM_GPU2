@@ -74,30 +74,19 @@ Hit trace(float3 o, float3 d, float limit)
     Hit hit = {limit,-1,0};
     for(uint i = 0; i < pc.shapes; ++i)
     {
-        float4 a = shapes[4*i];
-        float4 b = shapes[4*i+1];
+        float4 a = shapes[2*i];
+        float radius = shapes[2*i+1].w;
         float3 v = a.xyz-o;
-        float t;
-        float3 n;
-        if(b.w > 0)
-        {
-            float mid = dot(v,d);
-            float det = mid*mid + b.w*b.w - dot(v,v);
-            if(det < 0) continue;
-            t = mid-sqrt(det);
-            if(t <= 0) t = mid+sqrt(det);
-            n = normalize(t*d-v);
-        }
-        else
-        {
-            n = shapes[4*i+3].xyz;
-            t = triangleT(v,b.xyz-o,shapes[4*i+2].xyz-o,n,d);
-        }
+        float mid = dot(v,d);
+        float det = mid*mid + radius*radius - dot(v,v);
+        if(det < 0) continue;
+        float t = mid-sqrt(det);
+        if(t <= 0) t = mid+sqrt(det);
         if(t > 0 && t < hit.t)
         {
             hit.t = t;
             hit.mat = int(a.w);
-            hit.n = n;
+            hit.n = normalize(t*d-v);
         }
     }
     traceMesh(o,d,hit);

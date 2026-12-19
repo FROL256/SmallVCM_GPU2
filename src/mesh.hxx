@@ -50,6 +50,30 @@ public:
     std::vector<Face> faces;
     std::vector<Node> nodes;
 
+    // Aggregate room and OBJ triangles for GPU traversal.
+    Mesh(const GeometryList& scene, bool buildTree)
+    {
+        for(auto object : scene.mGeometry)
+        {
+            if(auto t = dynamic_cast<Triangle*>(object))
+            {
+                uint i = uint(positions.size());
+                positions.insert(positions.end(), t->p, t->p+3);
+                faces.push_back({i,i+1,i+2,uint(t->matID)});
+            }
+            else if(auto mesh = dynamic_cast<Mesh*>(object))
+            {
+                uint i = uint(positions.size());
+                positions.insert(positions.end(), mesh->positions.begin(), mesh->positions.end());
+                for(auto f : mesh->faces)
+                    faces.push_back({f.a+i,f.b+i,f.c+i,f.material});
+            }
+            else if(!dynamic_cast<Sphere*>(object)) throw std::runtime_error("Unknown geometry");
+        }
+        if(faces.empty()) throw std::runtime_error("Expected Cornell box triangles");
+        if(buildTree) build(0,uint(faces.size()));
+    }
+
     Mesh(const std::string& path, uint material, float scale, const Vec3f& offset)
     {
         std::ifstream input(path);

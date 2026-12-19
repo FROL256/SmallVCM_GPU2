@@ -33,29 +33,18 @@ float renderGpu(const Config& cfg, int* iterations)
         for(int i = 0; i < 4; ++i)
             view.push_back({Vec3f(m.Get(i,0),m.Get(i,1),m.Get(i,2)), m.Get(i,3)});
     gpu.upload(0, view);
-    const Mesh* mesh = nullptr;
+    const auto& geometry = dynamic_cast<const GeometryList&>(*scene.mGeometry);
+    Mesh mesh(geometry,true);
     std::vector<Row> shapes;
-    for(auto object : dynamic_cast<GeometryList&>(*scene.mGeometry).mGeometry)
-    {
-        if(auto t = dynamic_cast<Triangle*>(object))
-            shapes.insert(shapes.end(), {{t->p[0], float(t->matID)}, {t->p[1],0}, {t->p[2],0}, {t->mNormal,0}});
-        else if(auto s = dynamic_cast<Sphere*>(object))
-            shapes.insert(shapes.end(), {{s->center,float(s->matID)}, {Vec3f(0),s->radius}, {}, {}});
-        else if(auto m = dynamic_cast<Mesh*>(object)) mesh = m;
-        else throw std::runtime_error("Unknown geometry");
-    }
-    gpu.upload(1, shapes);
+    for(auto object : geometry.mGeometry)
+        if(auto sphere = dynamic_cast<Sphere*>(object))
+            shapes.insert(shapes.end(), {{sphere->center,float(sphere->matID)}, {Vec3f(0),sphere->radius}});
+    if(shapes.empty()) gpu.buffer(1,sizeof(Row));
+    else gpu.upload(1, shapes);
     static_assert(sizeof(Mesh::Node)==40 && sizeof(Mesh::Face)==16, "Mesh layout");
-    if(mesh)
-    {
-        gpu.upload(8, mesh->positions);
-        gpu.upload(9, mesh->faces);
-        gpu.upload(10, mesh->nodes);
-    }
-    else
-    {
-        for(uint i=8; i<=10; ++i) gpu.buffer(i,16);
-    }
+    gpu.upload(8, mesh.positions);
+    gpu.upload(9, mesh.faces);
+    gpu.upload(10, mesh.nodes);
     auto rgb = static_cast<Vec3f*>(gpu.buffer(2, count*sizeof(Vec3f)));
     std::vector<Row> materials, lights;
     for(int i = 0; i < scene.GetMaterialCount(); ++i)
@@ -82,8 +71,8 @@ float renderGpu(const Config& cfg, int* iterations)
     gpu.upload(3, materials);
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
-                cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount()), 0, 0, 0,
-                mesh ? uint(mesh->nodes.size()) : 0};
+                cfg.mMaxPathLength, uint(shapes.size()/2), uint(scene.GetLightCount()), 0, 0, 0,
+                uint(mesh.nodes.size())};
     const bool paired = p.algorithm > Config::kLightTracing;
     constexpr size_t vertexBytes = 5*sizeof(Row);
     size_t capacity = paired ? size_t(count)*(p.depth-1) : 1;
