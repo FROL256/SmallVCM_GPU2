@@ -18,7 +18,7 @@ float renderGpu(const Config& cfg)
 {
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
-    if(cfg.mAlgorithm > Config::kPathTracing) throw std::runtime_error("GPU algorithm unavailable");
+    if(cfg.mAlgorithm > Config::kLightTracing) throw std::runtime_error("GPU algorithm unavailable");
     const Scene& scene = *cfg.mScene;
     const Camera& camera = scene.mCamera;
     uint width = cfg.mResolution.x;
@@ -67,7 +67,8 @@ float renderGpu(const Config& cfg)
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
                 cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount())};
-    auto cameraPass = gpu.pipeline(cfg.mAlgorithm == Config::kEyeLight ? "build/preview.spv" : "build/pt.spv");
+    const char* stages[] = {"preview","pt","lightpath"};
+    auto cameraPass = gpu.pipeline(std::string("build/")+stages[p.algorithm]+".spv");
     auto elapsed = [&] { return std::chrono::duration<float>(Clock::now()-start).count(); };
     start = Clock::now();
     do

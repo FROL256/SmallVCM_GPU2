@@ -14,7 +14,7 @@ unreport:
 	rm *.bmp index.html
 
 .PHONY: gpu
-gpu: build/preview.spv build/pt.spv
+gpu: build/preview.spv build/pt.spv build/lightpath.spv
 gpu: build/host
 	cp build/host smallvcm
 

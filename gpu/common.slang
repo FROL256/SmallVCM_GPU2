@@ -6,7 +6,7 @@ struct Params
 [[vk::push_constant]] ConstantBuffer<Params> pc;
 [[vk::binding(0)]] StructuredBuffer<float4> view;
 [[vk::binding(1)]] StructuredBuffer<float4> shapes;
-[[vk::binding(2)]] RWStructuredBuffer<float> image;
+[[vk::binding(2)]] RWStructuredBuffer<uint> image;
 
 static const float eps = 0.001;
 static const float pi = 3.14159265359;
@@ -102,5 +102,5 @@ bool visible(float3 p, float3 d, float distance)
 
 void accumulate(uint id, float3 rgb)
 {
-    for(uint i=0; i<3; ++i) image[3*id+i] += rgb[i];
+    for(uint i=0; i<3; ++i) image[3*id+i] = asuint(asfloat(image[3*id+i])+rgb[i]);
 }
