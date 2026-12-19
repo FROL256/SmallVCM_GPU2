@@ -14,8 +14,13 @@ unreport:
 	rm *.bmp index.html
 
 .PHONY: gpu
-gpu: build/preview.spv
-	g++ -o smallvcm src/smallvcm.cxx -O3 -std=c++17 -fopenmp -DUSE_VULKAN -lvulkan
+gpu: build/preview.spv build/pt.spv
+gpu: build/host
+	cp build/host smallvcm
+
+build/host: $(wildcard src/* gpu/*.hxx)
+	mkdir -p build
+	g++ -o $@ src/smallvcm.cxx -O3 -std=c++17 -fopenmp -DUSE_VULKAN -lvulkan
 
 build/%.spv: gpu/%.slang $(wildcard gpu/*.slang)
 	mkdir -p build

@@ -10,7 +10,7 @@ struct Params
 
 struct Row
 {
-    Vec3f xyz;
+    Vec3f xyz = Vec3f(0);
     float w;
 };
 
@@ -18,12 +18,12 @@ float renderGpu(const Config& cfg)
 {
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
-    if(cfg.mAlgorithm != Config::kEyeLight) throw std::runtime_error("GPU algorithm unavailable");
+    if(cfg.mAlgorithm > Config::kPathTracing) throw std::runtime_error("GPU algorithm unavailable");
     const Scene& scene = *cfg.mScene;
     const Camera& camera = scene.mCamera;
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
-    Compute gpu(3, sizeof(Params));
+    Compute gpu(5, sizeof(Params));
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
     for(auto m : {camera.mRasterToWorld, camera.mWorldToRaster})
@@ -41,9 +41,33 @@ float renderGpu(const Config& cfg)
     }
     gpu.upload(1, shapes);
     auto rgb = static_cast<Vec3f*>(gpu.buffer(2, count*sizeof(Vec3f)));
+    std::vector<Row> materials, lights;
+    for(int i = 0; i < scene.GetMaterialCount(); ++i)
+    {
+        const auto& m = scene.GetMaterial(i);
+        auto it = scene.mMaterial2Light.find(i);
+        int emitter = it == scene.mMaterial2Light.end() ? -1 : it->second;
+        materials.insert(materials.end(), {{m.mDiffuseReflectance,float(emitter)},
+            {m.mPhongReflectance,m.mPhongExponent}, {m.mMirrorReflectance,m.mIOR}});
+    }
+    for(auto light : scene.mLights)
+    {
+        if(auto l = dynamic_cast<AreaLight*>(light))
+            lights.insert(lights.end(), {{l->mIntensity,0}, {l->p0,l->mInvArea},
+                {l->e1,0}, {l->e2,0}, {l->mFrame.Normal(),0}});
+        else if(auto l = dynamic_cast<DirectionalLight*>(light))
+            lights.insert(lights.end(), {{l->mIntensity,1}, {}, {}, {}, {l->mFrame.Normal(),0}});
+        else if(auto l = dynamic_cast<PointLight*>(light))
+            lights.insert(lights.end(), {{l->mIntensity,2}, {l->mPosition,0}, {}, {}, {}});
+        else if(auto l = dynamic_cast<BackgroundLight*>(light))
+            lights.insert(lights.end(), {{l->mBackgroundColor*l->mScale,3}, {}, {}, {}, {}});
+        else throw std::runtime_error("Unknown emitter");
+    }
+    gpu.upload(3, materials);
+    gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
                 cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount())};
-    auto cameraPass = gpu.pipeline("build/preview.spv");
+    auto cameraPass = gpu.pipeline(cfg.mAlgorithm == Config::kEyeLight ? "build/preview.spv" : "build/pt.spv");
     auto elapsed = [&] { return std::chrono::duration<float>(Clock::now()-start).count(); };
     start = Clock::now();
     do
