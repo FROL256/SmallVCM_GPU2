@@ -95,10 +95,11 @@ float renderGpu(const Config& cfg, int* iterations)
         gpu.buffer(14, (p.depth+1)*16, nullptr, true);
         intersect = gpu.pipeline(path+"intersect.spv");
     }
-    if(merge) reset = gpu.pipeline(path+"reset.spv");
+    if(merge || cfg.persistent) reset = gpu.pipeline(path+"reset.spv");
     if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline(prefix+"lightpath.spv");
     if(paired) cameraPass = gpu.pipeline(prefix+"vertexcm.spv");
     else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline(path+"preview.spv");
+    else if(cfg.persistent) cameraPass = gpu.pipeline(path+"persistent.spv");
     else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline(prefix+"pt.spv");
     auto tracePaths = [&](vk::Pipeline pass, uint maxDepth)
     {
@@ -124,8 +125,13 @@ float renderGpu(const Config& cfg, int* iterations)
             p.vcFactor = p.algorithm == Config::kVertexConnectionMerging ? 1/p.vmFactor : 0;
             gpu.run(reset, p, count);
         }
-        if(lightPass) tracePaths(lightPass,p.depth-1);
-        if(cameraPass) tracePaths(cameraPass,p.depth);
+        if(cfg.persistent)
+        {
+            gpu.run(reset,p,1);
+            gpu.run(cameraPass,p,std::min(count,4096u));
+        }
+        else if(lightPass) tracePaths(lightPass,p.depth-1);
+        if(cameraPass && !cfg.persistent) tracePaths(cameraPass,p.depth);
         gpu.finish();
         ++p.iteration;
     } while(cfg.mMaxTime > 0 ? elapsed() < cfg.mMaxTime : p.iteration < uint(cfg.mIterations));

@@ -1,3 +1,16 @@
+#ifndef WAVEFRONT
+void tracePixel(uint lane)
+{
+    Path p = generate(lane);
+    for(uint depth=1; depth<=pathLimit(); ++depth)
+    {
+        Hit h = trace(p.o,p.d,farT);
+        if(!shade(p,lane,h,depth)) break;
+    }
+    finishPath(p,lane);
+}
+#endif
+
 // The same generation, shading and termination code runs under both schedules.
 [shader("compute")]
 [numthreads(64,1,1)]
@@ -31,12 +44,17 @@ void main(uint lane : SV_DispatchThreadID)
     else finishPath(p,id);
 #else
     if(lane >= pc.count) return;
-    Path p = generate(lane);
-    for(uint depth=1; depth<=pathLimit(); ++depth)
+#ifdef PERSISTENT
+    for(;;)
     {
-        Hit h = trace(p.o,p.d,farT);
-        if(!shade(p,lane,h,depth)) break;
+        // PT never uses the photon grid. Its single dummy head serves as a ticket counter.
+        uint pixel;
+        InterlockedAdd(heads[0],1,pixel);
+        if(pixel >= pc.count) break;
+        tracePixel(pixel);
     }
-    finishPath(p,lane);
+#else
+    tracePixel(lane);
+#endif
 #endif
 }

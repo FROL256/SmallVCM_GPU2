@@ -66,6 +66,7 @@ struct Config
     bool gpu = false;
     bool rt = false;
     bool wavefront = false;
+    bool persistent = false;
     std::string mesh;
     int meshMaterial = 5;
     float meshScale = 1;
@@ -242,6 +243,7 @@ void PrintHelp(const char *argv[])
     printf("    --spot degrees   Scene 2 spotlight half-angle [1,90]\n");
     printf("    --roughness sigma   Oren-Nayar diffuse roughness in radians [0, pi/2]\n");
     printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
+    printf("    --persistent  Persistent GPU workers for -a pt (also supports --rt)\n");
     printf("    --wavefront  Trace compacted path queues one bounce at a time\n");
     printf("    --rt  Use Vulkan ray queries for triangles\n");
     printf("    --gpu  Use Vulkan compute (make gpu)\n");
@@ -333,6 +335,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         }
         else if(arg == "--gpu") oConfig.gpu = true;
         else if(arg == "--rt") oConfig.gpu = oConfig.rt = true;
+        else if(arg == "--persistent") oConfig.gpu = oConfig.persistent = true;
         else if(arg == "--wavefront") oConfig.gpu = oConfig.wavefront = true;
         else if(arg == "--size" || arg == "--seed" || arg == "--threads")
         {
@@ -434,6 +437,8 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         }
     }
 
+    if(oConfig.persistent && (oConfig.mFullReport || oConfig.mAlgorithm != Config::kPathTracing || oConfig.wavefront))
+        throw std::runtime_error("--persistent requires -a pt without --wavefront or --report");
     // When doing full report, we ignore algorithm and scene settings
     if(oConfig.mFullReport)
         return;
