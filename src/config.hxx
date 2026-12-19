@@ -35,6 +35,7 @@
 #include "camera.hxx"
 #include "framebuffer.hxx"
 #include "scene.hxx"
+#include "mesh.hxx"
 #include "eyelight.hxx"
 #include "pathtracer.hxx"
 #include "bsdf.hxx"
@@ -52,6 +53,20 @@
 struct Config
 {
     bool gpu = false;
+    std::string mesh;
+    int meshMaterial = 5;
+    float meshScale = 1;
+    Vec3f meshOffset = Vec3f(0);
+
+    void addMesh(Scene& scene) const
+    {
+        if(mesh.empty()) return;
+        if(meshMaterial < 2 || meshMaterial >= scene.GetMaterialCount())
+            throw std::runtime_error("Mesh material must be in [2,8]");
+        auto& list = dynamic_cast<GeometryList&>(*scene.mGeometry);
+        list.mGeometry.push_back(new Mesh(mesh,meshMaterial,meshScale,meshOffset));
+    }
+
     enum Algorithm
     {
         kEyeLight,
@@ -210,6 +225,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
     printf("    --gpu  Use Vulkan compute (make gpu)\n");
     printf("    --size N (square image), --seed N, --threads N, -o file.pfm (linear RGB)\n");
     printf("    -t  Number of seconds to run the algorithm\n");
@@ -264,6 +280,22 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--report")
         {
             oConfig.mFullReport = true;
+        }
+        else if(arg == "--mesh")
+        {
+            if(++i == argc) return;
+            oConfig.mesh = argv[i];
+        }
+        else if(arg == "--material")
+        {
+            if(++i == argc || !(std::istringstream(argv[i]) >> oConfig.meshMaterial)) return;
+        }
+        else if(arg == "--transform")
+        {
+            auto& t = oConfig.meshOffset;
+            for(float* x : {&oConfig.meshScale,&t.x,&t.y,&t.z})
+                if(++i == argc || !(std::istringstream(argv[i]) >> *x)) return;
+            if(oConfig.meshScale <= 0) return;
         }
         else if(arg == "--gpu") oConfig.gpu = true;
         else if(arg == "--size" || arg == "--seed" || arg == "--threads")
@@ -379,6 +411,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     // Load scene
     Scene *scene = new Scene;
     scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
+    oConfig.addMesh(*scene);
     scene->BuildSceneSphere();
 
     oConfig.mScene = scene;

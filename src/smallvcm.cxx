@@ -224,6 +224,7 @@ void FullReport(const Config &aConfig)
     {
         Scene  scene;
         scene.LoadCornellBox(config.mResolution, g_SceneConfigs[sceneID]);
+        config.addMesh(scene);
         scene.BuildSceneSphere();
         config.mScene = &scene;
 
