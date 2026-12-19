@@ -65,6 +65,20 @@ float render(
         throw std::runtime_error("Rebuild with make gpu");
 #endif
     }
+    if(!aConfig.normals.empty())
+    {
+        const auto& camera = aConfig.mScene->mCamera;
+        Framebuffer normals;
+        normals.Setup(camera.mResolution);
+        for(int i=0; i<aConfig.mResolution.x*aConfig.mResolution.y; ++i)
+        {
+            Vec2f pixel = camera.IndexToRaster(i) + Vec2f(.5f);
+            Isect hit(1e36f);
+            if(aConfig.mScene->Intersect(camera.GenerateRay(pixel),hit))
+                normals.AddColor(pixel,hit.normal);
+        }
+        normals.SavePFM(aConfig.normals.c_str());
+    }
     // Set number of used threads
 #ifndef NO_OMP
     omp_set_num_threads(aConfig.mNumThreads);
@@ -297,6 +311,8 @@ int main(int argc, const char *argv[]) try
         config.mNumThreads = 1;
 #endif
 
+    if(!config.normals.empty() && (config.mFullReport || config.normals==config.mOutputName))
+        throw std::runtime_error("--normals requires a separate output file and a single scene");
     if(config.mFullReport)
     {
         FullReport(config);

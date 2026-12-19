@@ -52,6 +52,7 @@
 // Renderer configuration, holds algorithm, scene, and all other settings
 struct Config
 {
+    std::string normals;
     float spotAngle = 0;
     void configureSpot(Scene& scene) const
     {
@@ -237,6 +238,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --normals file.pfm   Also save signed world normals at pixel centers\n");
     printf("    --spot degrees   Scene 2 spotlight half-angle [1,90]\n");
     printf("    --roughness sigma   Oren-Nayar diffuse roughness in radians [0, pi/2]\n");
     printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
@@ -296,6 +298,12 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--report")
         {
             oConfig.mFullReport = true;
+        }
+        else if(arg == "--normals")
+        {
+            if(++i == argc) return;
+            oConfig.normals = argv[i];
+            if(oConfig.normals.empty()) return;
         }
         else if(arg == "--spot")
         {

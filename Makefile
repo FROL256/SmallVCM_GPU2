@@ -14,7 +14,7 @@ unreport:
 	rm *.bmp index.html
 
 .PHONY: gpu
-passes = preview pt lightpath vertexcm reset intersect wave-pt wave-lightpath wave-vertexcm
+passes = preview normals pt lightpath vertexcm reset intersect wave-pt wave-lightpath wave-vertexcm
 gpu: $(passes:%=build/%.spv) $(passes:%=build/rt-%.spv)
 gpu: build/host
 	cp build/host smallvcm

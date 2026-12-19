@@ -134,5 +134,19 @@ float renderGpu(const Config& cfg, int* iterations)
     for(uint i = 0; i < count; ++i)
         cfg.mFramebuffer->AddColor(camera.IndexToRaster(i), rgb[i]);
     cfg.mFramebuffer->Scale(1.f / p.iteration);
-    return elapsed();
+    float seconds = elapsed();
+    if(!cfg.normals.empty())
+    {
+        // Beauty is already on the host. Reuse its device storage.
+        auto normalsPass = gpu.pipeline(path+"normals.spv");
+        gpu.begin();
+        gpu.run(normalsPass,p,count);
+        gpu.finish();
+        Framebuffer normals;
+        normals.Setup(camera.mResolution);
+        for(uint i=0; i<count; ++i)
+            normals.AddColor(camera.IndexToRaster(i),rgb[i]);
+        normals.SavePFM(cfg.normals.c_str());
+    }
+    return seconds;
 }
