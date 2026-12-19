@@ -209,6 +209,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --size N (square image), --seed N, --threads N, -o file.pfm (linear RGB)\n");
     printf("    -t  Number of seconds to run the algorithm\n");
     printf("    -i  Number of iterations to run the algorithm (default 1)\n");
     printf("    -o  User specified output name, with extension .bmp or .hdr (default .bmp)\n");
@@ -261,6 +262,16 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--report")
         {
             oConfig.mFullReport = true;
+        }
+        else if(arg == "--size" || arg == "--seed" || arg == "--threads")
+        {
+            int value;
+            if(++i == argc || !(std::istringstream(argv[i]) >> value) || value <= 0)
+                return;
+            if(arg == "--size" && value <= 16384) oConfig.mResolution = Vec2i(value, value);
+            else if(arg == "--seed") oConfig.mBaseSeed = value;
+            else if(arg == "--threads") oConfig.mNumThreads = value;
+            else return;
         }
         else if(arg == "-s") // scene to load
         {
@@ -383,7 +394,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         extension = oConfig.mOutputName.substr(
             oConfig.mOutputName.length() - 4, 4);
 
-    if(extension != ".bmp" && extension != ".hdr")
+    if(extension != ".bmp" && extension != ".hdr" && extension != ".pfm")
         oConfig.mOutputName += ".bmp";
 }
 

@@ -1,0 +1,64 @@
+"""Generate independent CPU references before running the same matrix on Vulkan."""
+import argparse
+import pathlib
+import subprocess
+import time
+import numpy as np
+
+p = argparse.ArgumentParser()
+p.add_argument('--gpu', action='store_true')
+p.add_argument('--size', default=96, type=int)
+p.add_argument('--iterations', default=32, type=int)
+p.add_argument('--algorithms', nargs='+', default='pt lt bpt ppm bpm vcm'.split())
+p.add_argument('--scenes', nargs='+', default='0 1 2 3'.split())
+p.add_argument('--mesh')
+args = p.parse_args()
+root = pathlib.Path('build/check')
+root.mkdir(parents=True, exist_ok=True)
+
+def render(label, seed):
+    dest = root / f'{scene}-{alg}-{label}.pfm'
+    dest.unlink(missing_ok=True)
+    cmd = ['./smallvcm', '-s', scene, '-a', alg, '--size', str(args.size),
+           '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
+    if label == 'gpu':
+        cmd.append('--gpu')
+    if args.mesh:
+        cmd.extend(['--mesh', args.mesh])
+    start = time.monotonic()
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+    elapsed.append(time.monotonic() - start)
+    with dest.open('rb') as f:
+        assert f.readline() == b'PF\n'
+        assert list(map(int, f.readline().split())) == [args.size]*2
+        assert float(f.readline()) == -1
+        data = np.fromfile(f, '<f4').reshape(args.size, args.size, 3).astype(float)
+    if not np.isfinite(data).all() or data.mean() <= 0:
+        raise ValueError(dest)
+    return data
+
+def luminance(a):
+    return (a @ [0.2126, 0.7152, 0.0722]).mean()
+
+def rmse(a, b):
+    return np.sqrt(np.mean((a-b)**2))
+
+# Screening thresholds for noisy images, not a statistical equivalence test.
+failed = []
+print('scene alg cpuY cpu2Y cpuRMSE [gpuY gpuRMSE status] elapsed_s')
+for scene in args.scenes:
+    for alg in args.algorithms:
+        elapsed = []
+        a, b = render('a', 1234), render('b', 9876)
+        y, z, noise = luminance(a), luminance(b), rmse(a, b)
+        row = [scene, alg, y, z, noise]
+        if args.gpu:
+            g = render('gpu', 5678)
+            err = rmse(a, g)
+            ok = abs(luminance(g)-(y+z)/2) <= max(.03*y, 3*abs(y-z)) and err <= 2*noise
+            row.extend([luminance(g), err, 'ok' if ok else 'review'])
+            if not ok:
+                failed.append((scene, alg))
+        print(*[f'{x:.6g}' if isinstance(x, float) else x for x in row+elapsed], flush=True)
+if failed:
+    raise SystemExit(f'Review {failed}')
