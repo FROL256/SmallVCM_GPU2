@@ -6,6 +6,7 @@ import time
 import numpy as np
 
 p = argparse.ArgumentParser()
+p.add_argument('--binary', default='./smallvcm')
 p.add_argument('--gpu', action='store_true')
 p.add_argument('--size', default=96, type=int)
 p.add_argument('--iterations', default=32, type=int)
@@ -13,13 +14,13 @@ p.add_argument('--algorithms', nargs='+', default='pt lt bpt ppm bpm vcm'.split(
 p.add_argument('--scenes', nargs='+', default='0 1 2 3'.split())
 p.add_argument('--mesh')
 args = p.parse_args()
-root = pathlib.Path('build/check')
+root = pathlib.Path('build/check') / f'{args.size}x{args.iterations}' / (pathlib.Path(args.mesh).stem if args.mesh else 'original')
 root.mkdir(parents=True, exist_ok=True)
 
 def render(label, seed):
     dest = root / f'{scene}-{alg}-{label}.pfm'
     dest.unlink(missing_ok=True)
-    cmd = ['./smallvcm', '-s', scene, '-a', alg, '--size', str(args.size),
+    cmd = [args.binary, '-s', scene, '-a', alg, '--size', str(args.size),
            '-i', str(args.iterations), '--threads', '1', '--seed', str(seed), '-o', str(dest)]
     if label == 'gpu':
         cmd.append('--gpu')
@@ -45,7 +46,14 @@ def rmse(a, b):
 
 # Screening thresholds for noisy images, not a statistical equivalence test.
 failed = []
-print('scene alg cpuY cpu2Y cpuRMSE [gpuY gpuRMSE status] elapsed_s')
+def tiles(a):
+    # Compare local averages as well as individual noisy pixels.
+    n = min(args.size, 8)
+    return np.array([block.mean((0,1)) for row in np.array_split(a,n)
+                     for block in np.array_split(row,n,axis=1)])
+
+print('scene alg cpuY cpu2Y cpuRMSE', 'gpuY gpuRMSE tileCPU tileGPU status' if args.gpu else '',
+      'cpuSec cpu2Sec', 'gpuSec' if args.gpu else '')
 for scene in args.scenes:
     for alg in args.algorithms:
         elapsed = []
@@ -56,7 +64,11 @@ for scene in args.scenes:
             g = render('gpu', 5678)
             err = rmse(a, g)
             ok = abs(luminance(g)-(y+z)/2) <= max(.03*y, 3*abs(y-z)) and err <= 2*noise
-            row.extend([luminance(g), err, 'ok' if ok else 'review'])
+            local_cpu = rmse(tiles(a), tiles(b))
+            local_gpu = rmse(tiles(a), tiles(g))
+            ok = ok and local_gpu <= 2*local_cpu
+            np.save(root / f'{scene}-{alg}-delta.npy', g-(a+b)/2)
+            row.extend([luminance(g), err, local_cpu, local_gpu, 'ok' if ok else 'review'])
             if not ok:
                 failed.append((scene, alg))
         print(*[f'{x:.6g}' if isinstance(x, float) else x for x in row+elapsed], flush=True)
