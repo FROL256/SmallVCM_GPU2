@@ -340,7 +340,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
             std::istringstream iss(argv[i]);
             iss >> oConfig.mMaxTime;
 
-            if(iss.fail() || oConfig.mMaxTime < 0)
+            if(iss.fail() || oConfig.mMaxTime <= 0)
             {
                 printf("Invalid <time> argument, please see help (-h)\n");
                 return;

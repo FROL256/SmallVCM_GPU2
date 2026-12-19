@@ -54,6 +54,12 @@ public:
         layout = device->createPipelineLayoutUnique({{}, 1, &*bindings, 1, &range});
     }
 
+    void checkDispatch(uint count) const
+    {
+        if((count+63)/64 > physical.getProperties().limits.maxComputeWorkGroupCount[0])
+            throw std::runtime_error("Image too large for a 1D compute dispatch");
+    }
+
     void* buffer(uint slot, size_t bytes, const void* src = nullptr)
     {
         if(bytes > physical.getProperties().limits.maxStorageBufferRange)

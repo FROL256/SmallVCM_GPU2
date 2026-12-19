@@ -23,7 +23,7 @@ void connectCamera(float3 p, Surface b, float3 flux, Mis mis, float vmFactor)
     if(!any(e.f) || !visible(p,d,dist)) return;
     float pdf = cameraPdf(-d)*e.cosine/(dist*dist*pc.count);
     float w = pdf*(vmFactor + mis.vcm + mis.vc*e.reversePdf*b.continuation);
-    float3 rgb = flux*e.f*pdf/(pc.algorithm==2 ? 1 : 1+w);
+    float3 rgb = flux*e.f*pdf/(pc.algorithm==LT ? 1 : 1+w);
     uint index = uint(xy.y)*pc.width+uint(xy.x);
     for(uint i = 0; i < 3; ++i) splat(3*index+i,rgb[i]);
 }
@@ -79,26 +79,26 @@ void main(uint id : SV_DispatchThreadID)
         if(abs(b.cosine)<1e-6) break;
         o += d*h.t;
         mis.arrive(depth>1 || finiteLight ? h.t+eps : 1,b.cosine);
-        if(!b.delta && pc.algorithm != 2)
+        if(!b.delta && pc.algorithm != LT)
         {
             Vertex v = {float4(o,depth),float4(h.n,h.mat),float4(-d,b.continuation),
-                        float4(flux,0),float4(mis.vcm,mis.vc,mis.vm,0)};
+                        float4(flux,0),float3(mis.vcm,mis.vc,mis.vm),0};
             uint index = id + stored*pc.count;
             if(useVM())
             {
                 uint next;
                 InterlockedExchange(heads[bucket(cellOf(o))],index,next);
-                v.weights.w = asfloat(next);
+                v.next = next;
             }
             vertices[index] = v;
             ++stored;
         }
-        if(!b.delta && (useVC() || pc.algorithm==2)) connectCamera(o,b,flux,mis,pc.vmFactor);
+        if(!b.delta && (useVC() || pc.algorithm==LT)) connectCamera(o,b,flux,mis,pc.vmFactor);
         Scatter s = scatter(b,true,rng);
         if(!any(s.weight)) break;
         mis.bounce(s,pc.vmFactor,pc.vcFactor);
         d = s.d;
         flux *= s.weight;
     }
-    if(pc.algorithm != 2) lengths[id] = stored;
+    if(pc.algorithm != LT) lengths[id] = stored;
 }

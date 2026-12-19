@@ -9,7 +9,7 @@ float3 gather(float3 p, Surface b, Mis mis, uint depth)
         while(index != 0xffffffff)
         {
             Vertex v = vertices[index];
-            index = asuint(v.weights.w);
+            index = v.next;
             if(v.positionDepth.w+depth > pc.depth) continue;
             float3 delta = v.positionDepth.xyz-p;
             if(dot(delta,delta) > sq(pc.radius)) continue;
@@ -18,7 +18,7 @@ float3 gather(float3 p, Surface b, Mis mis, uint depth)
             Eval e = evaluate(b,v.incoming.xyz);
             float wLight = v.weights.x*pc.vcFactor + v.weights.z*e.pdf*b.continuation;
             float wCamera = mis.vcm*pc.vcFactor + mis.vm*e.reversePdf*v.incoming.w;
-            float weight = pc.algorithm==3 ? 1 : 1/(1+wLight+wCamera);
+            float weight = pc.algorithm==PPM ? 1 : 1/(1+wLight+wCamera);
             result += v.flux.xyz*e.f*weight;
         }
     }

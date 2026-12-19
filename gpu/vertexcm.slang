@@ -78,7 +78,7 @@ void main(uint id : SV_DispatchThreadID)
         if(!b.delta && useVM())
         {
             color += throughput*gather(o,b,mis,depth);
-            if(pc.algorithm==3) break;
+            if(pc.algorithm==PPM) break;
         }
         Scatter s = scatter(b,false,rng);
         if(!any(s.weight)) break;

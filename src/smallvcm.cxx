@@ -23,6 +23,7 @@
  */
 
 #include <vector>
+#include <iostream>
 #include <cmath>
 #include <time.h>
 #include <cstdlib>
@@ -59,7 +60,7 @@ float render(
     if(aConfig.gpu)
     {
 #ifdef USE_VULKAN
-        return renderGpu(aConfig);
+        return renderGpu(aConfig, oUsedIterations);
 #else
         throw std::runtime_error("Rebuild with make gpu");
 #endif
@@ -276,7 +277,7 @@ void FullReport(const Config &aConfig)
 //////////////////////////////////////////////////////////////////////////
 // Main
 
-int main(int argc, const char *argv[])
+int main(int argc, const char *argv[]) try
 {
     // Warns when not using C++11 Mersenne Twister
     PrintRngWarning();
@@ -336,4 +337,9 @@ int main(int argc, const char *argv[])
     delete config.mScene;
 
     return 0;
+}
+catch(const std::exception& e)
+{
+    std::cerr << e.what() << std::endl;
+    return 1;
 }

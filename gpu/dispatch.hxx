@@ -15,7 +15,7 @@ struct Row
     float w;
 };
 
-float renderGpu(const Config& cfg)
+float renderGpu(const Config& cfg, int* iterations)
 {
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
@@ -23,7 +23,9 @@ float renderGpu(const Config& cfg)
     const Camera& camera = scene.mCamera;
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
+    static_assert(sizeof(Row)==16 && sizeof(Vec3f)==12, "Slang buffer layout");
     Compute gpu(8, sizeof(Params));
+    gpu.checkDispatch(count);
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
     for(auto m : {camera.mRasterToWorld, camera.mWorldToRaster})
@@ -66,9 +68,11 @@ float renderGpu(const Config& cfg)
     gpu.upload(3, materials);
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
-                cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount())};
+                cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount()), 0, 0, 0};
     const bool paired = p.algorithm > Config::kLightTracing;
-    gpu.buffer(5, paired ? size_t(count)*(p.depth-1)*80 : 80);
+    constexpr size_t vertexBytes = 5*sizeof(Row);
+    size_t capacity = paired ? size_t(count)*(p.depth-1) : 1;
+    gpu.buffer(5, capacity*vertexBytes);
     gpu.buffer(6, paired ? count*sizeof(uint) : sizeof(uint));
     bool merge = paired && p.algorithm != Config::kBidirectionalPathTracing;
     gpu.buffer(7, merge ? count*sizeof(uint) : sizeof(uint));
@@ -96,6 +100,7 @@ float renderGpu(const Config& cfg)
         gpu.finish();
         ++p.iteration;
     } while(cfg.mMaxTime > 0 ? elapsed() < cfg.mMaxTime : p.iteration < uint(cfg.mIterations));
+    if(iterations) *iterations = int(p.iteration);
     cfg.mFramebuffer->Setup(camera.mResolution);
     for(uint i = 0; i < count; ++i)
         cfg.mFramebuffer->AddColor(camera.IndexToRaster(i), rgb[i]);

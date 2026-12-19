@@ -40,14 +40,18 @@ struct Mis
 // Five 16-byte rows per stored non-specular vertex. Each column belongs to one path.
 struct Vertex
 {
-    float4 positionDepth, normalMat, incoming, flux, weights;
+    float4 positionDepth, normalMat, incoming, flux;
+    float3 weights;
+    uint next;
     Surface bsdf() { return surface(int(normalMat.w),normalMat.xyz,incoming.xyz); }
 };
 [[vk::binding(5)]] RWStructuredBuffer<Vertex> vertices;
 [[vk::binding(6)]] RWStructuredBuffer<uint> lengths;
 
 [[vk::binding(7)]] RWStructuredBuffer<uint> heads;
-bool useVC() { return pc.algorithm==5 || pc.algorithm==6; }
+// Values follow Config::Algorithm.
+static const uint LT = 2, PPM = 3, BPT = 5, VCM = 6;
+bool useVC() { return pc.algorithm==BPT || pc.algorithm==VCM; }
 bool useVM() { return pc.vmFactor > 0; }
 
 uint bucket(int3 cell)

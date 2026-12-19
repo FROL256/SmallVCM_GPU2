@@ -15,7 +15,7 @@ def group(path):
         return 'EL'
     if name in ('pathtracer', 'pt'):
         return 'PT'
-    if name in ('vertexcm', 'hashgrid', 'vcm', 'lightpath', 'merge'):
+    if name in ('vertexcm', 'hashgrid', 'vcm', 'lightpath', 'merge', 'reset'):
         return 'VertexCM'
     if name in ('smallvcm', 'config', 'framebuffer', 'html_writer'):
         return 'Host'
