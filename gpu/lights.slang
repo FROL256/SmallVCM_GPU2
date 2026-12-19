@@ -2,6 +2,7 @@ struct Light
 {
     float4 intensity, origin, e1, e2, normal;
     int kind() { return int(intensity.w); }
+    float conePdf() { return 1/(2*pi*(1-normal.w)); }
     bool delta() { return kind()==1 || kind()==2; }
     float3 position(float2 uv)
     {
@@ -25,7 +26,11 @@ float3 directLighting(Surface b, float3 p, inout uint rng, float2 mis)
         pdf = dot(d,d);
         distance = sqrt(pdf);
         d /= distance;
-        emission = spherePdf;
+        if(l.kind()==2)
+        {
+            if(l.normal.w > -1 && dot(l.normal.xyz,-d) < l.normal.w) return 0;
+            emission = l.conePdf();
+        }
         if(l.kind()==0)
         {
             cosine = dot(l.normal.xyz,-d);

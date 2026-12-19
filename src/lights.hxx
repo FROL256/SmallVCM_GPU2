@@ -326,6 +326,17 @@ public:
         mPosition = aPosition;
     }
 
+    void SetCone(const Vec3f& axis, float halfAngle)
+    {
+        mFrame.SetFromZ(axis);
+        mCutoff = std::cos(halfAngle);
+    }
+
+    float DirectionPdf() const
+    {
+        return 1.f / (2.f*PI_F*(1.f-mCutoff));
+    }
+
     virtual Vec3f Illuminate(
         const SceneSphere &/*aSceneSphere*/,
         const Vec3f       &aReceivingPosition,
@@ -342,11 +353,14 @@ public:
         oDistance           = std::sqrt(distSqr);
         oDirectionToLight   = oDirectionToLight / oDistance;
 
+        if(mCutoff > -1 && Dot(mFrame.Normal(),-oDirectionToLight) < mCutoff)
+            return Vec3f(0);
+
         if(oCosAtLight)
             *oCosAtLight = 1.f;
 
         if(oEmissionPdfW)
-            *oEmissionPdfW = UniformSpherePdfW();
+            *oEmissionPdfW = DirectionPdf();
 
         return mIntensity;
     }
@@ -362,7 +376,16 @@ public:
         float             *oCosThetaLight) const
     {
         oPosition  = mPosition;
-        oDirection = SampleUniformSphereW(aDirRndTuple, &oEmissionPdfW);
+        if(mCutoff == -1)
+            oDirection = SampleUniformSphereW(aDirRndTuple, &oEmissionPdfW);
+        else
+        {
+            float z = 1.f-aDirRndTuple.y*(1.f-mCutoff);
+            float r = std::sqrt(std::max(0.f,1.f-z*z));
+            float phi = 2.f*PI_F*aDirRndTuple.x;
+            oDirection = mFrame.ToWorld(Vec3f(r*std::cos(phi),r*std::sin(phi),z));
+            oEmissionPdfW = DirectionPdf();
+        }
 
         if(oDirectPdfA)
             *oDirectPdfA = 1.f;
@@ -392,6 +415,8 @@ public:
 
 public:
 
+    Frame mFrame;
+    float mCutoff = -1;
     Vec3f mPosition;
     Vec3f mIntensity;
 };

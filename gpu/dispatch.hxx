@@ -66,7 +66,8 @@ float renderGpu(const Config& cfg, int* iterations)
         else if(auto l = dynamic_cast<DirectionalLight*>(light))
             lights.insert(lights.end(), {{l->mIntensity,1}, {}, {}, {}, {l->mFrame.Normal(),0}});
         else if(auto l = dynamic_cast<PointLight*>(light))
-            lights.insert(lights.end(), {{l->mIntensity,2}, {l->mPosition,0}, {}, {}, {}});
+            lights.insert(lights.end(), {{l->mIntensity,2}, {l->mPosition,0}, {}, {},
+                    {l->mFrame.Normal(),l->mCutoff}});
         else if(auto l = dynamic_cast<BackgroundLight*>(light))
             lights.insert(lights.end(), {{l->mBackgroundColor*l->mScale,3}, {}, {}, {}, {}});
         else throw std::runtime_error("Unknown emitter");

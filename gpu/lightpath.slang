@@ -49,8 +49,9 @@ Path generate(uint id)
     else if(l.kind()==2)
     {
         o = l.origin.xyz;
-        d = localDirection(float3(0,0,1),2*uv.x-1,uv.y);
-        emission = spherePdf;
+        float z = lerp(l.normal.w,1.f,uv.x);
+        d = localDirection(l.normal.xyz,z,uv.y);
+        emission = l.conePdf();
     }
     else
     {

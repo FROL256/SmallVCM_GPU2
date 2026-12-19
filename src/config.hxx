@@ -52,6 +52,15 @@
 // Renderer configuration, holds algorithm, scene, and all other settings
 struct Config
 {
+    float spotAngle = 0;
+    void configureSpot(Scene& scene) const
+    {
+        if(spotAngle > 0)
+            for(auto light : scene.mLights)
+                if(auto point = dynamic_cast<PointLight*>(light))
+                    point->SetCone(Vec3f(0,.35f,-1),spotAngle*PI_F/180.f);
+    }
+
     float roughness = 0;
     bool gpu = false;
     bool rt = false;
@@ -228,6 +237,7 @@ void PrintHelp(const char *argv[])
             Config::GetAcronym(Config::Algorithm(i)),
             Config::GetName(Config::Algorithm(i)));
 
+    printf("    --spot degrees   Scene 2 spotlight half-angle [1,90]\n");
     printf("    --roughness sigma   Oren-Nayar diffuse roughness in radians [0, pi/2]\n");
     printf("    --mesh model.obj [--material 2..8] [--transform scale x y z]\n");
     printf("    --wavefront  Trace compacted path queues one bounce at a time\n");
@@ -286,6 +296,11 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
         else if(arg == "--report")
         {
             oConfig.mFullReport = true;
+        }
+        else if(arg == "--spot")
+        {
+            if(++i == argc || !(std::istringstream(argv[i]) >> oConfig.spotAngle) ||
+               oConfig.spotAngle < 1 || oConfig.spotAngle > 90) return;
         }
         else if(arg == "--roughness")
         {
@@ -425,6 +440,7 @@ void ParseCommandline(int argc, const char *argv[], Config &oConfig)
     Scene *scene = new Scene;
     scene->LoadCornellBox(oConfig.mResolution, g_SceneConfigs[sceneID]);
     for(auto& mat : scene->mMaterials) mat.SetRoughness(oConfig.roughness);
+    oConfig.configureSpot(*scene);
     oConfig.addMesh(*scene);
     scene->BuildSceneSphere();
 
