@@ -68,6 +68,7 @@ void main(uint id : SV_DispatchThreadID)
     }
     float3 flux = l.intensity.xyz*(cosine*pc.lights/emission);
     Mis mis = {directPdf/emission,l.delta() ? 0 : cosine*pc.lights/emission,0};
+    uint stored = 0;
     for(uint depth = 1; depth < pc.depth; ++depth)
     {
         o += d*eps;
@@ -77,6 +78,13 @@ void main(uint id : SV_DispatchThreadID)
         if(abs(b.cosine)<1e-6) break;
         o += d*h.t;
         mis.arrive(depth>1 || finiteLight ? h.t+eps : 1,b.cosine);
+        if(!b.delta && pc.algorithm != 2)
+        {
+            Vertex v = {float4(o,depth),float4(h.n,h.mat),float4(-d,b.continuation),
+                        float4(flux,0),float4(mis.vcm,mis.vc,mis.vm,0)};
+            vertices[id + stored*pc.count] = v;
+            ++stored;
+        }
         if(!b.delta) connectCamera(o,b,flux,mis,0);
         Scatter s = scatter(b,true,rng);
         if(!any(s.weight)) break;
@@ -84,4 +92,5 @@ void main(uint id : SV_DispatchThreadID)
         d = s.d;
         flux *= s.weight;
     }
+    if(pc.algorithm != 2) lengths[id] = stored;
 }

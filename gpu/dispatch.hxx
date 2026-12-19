@@ -18,12 +18,12 @@ float renderGpu(const Config& cfg)
 {
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
-    if(cfg.mAlgorithm > Config::kLightTracing) throw std::runtime_error("GPU algorithm unavailable");
+    if(cfg.mAlgorithm > Config::kLightTracing && cfg.mAlgorithm != Config::kBidirectionalPathTracing) throw std::runtime_error("GPU algorithm unavailable");
     const Scene& scene = *cfg.mScene;
     const Camera& camera = scene.mCamera;
     uint width = cfg.mResolution.x;
     uint count = width * cfg.mResolution.y;
-    Compute gpu(5, sizeof(Params));
+    Compute gpu(7, sizeof(Params));
     std::vector<Row> view = {{camera.mPosition, camera.mImagePlaneDist}, {camera.mForward, 0},
                             {scene.mSceneSphere.mSceneCenter, scene.mSceneSphere.mSceneRadius}};
     for(auto m : {camera.mRasterToWorld, camera.mWorldToRaster})
@@ -67,14 +67,21 @@ float renderGpu(const Config& cfg)
     gpu.upload(4, lights);
     Params p = {width, count, 0, uint(cfg.mBaseSeed), uint(cfg.mAlgorithm),
                 cfg.mMaxPathLength, uint(shapes.size()/4), uint(scene.GetLightCount())};
-    const char* stages[] = {"preview","pt","lightpath"};
-    auto cameraPass = gpu.pipeline(std::string("build/")+stages[p.algorithm]+".spv");
+    const bool paired = p.algorithm > Config::kLightTracing;
+    gpu.buffer(5, paired ? size_t(count)*(p.depth-1)*80 : 80);
+    gpu.buffer(6, paired ? count*sizeof(uint) : sizeof(uint));
+    vk::Pipeline lightPass, cameraPass;
+    if(p.algorithm >= Config::kLightTracing) lightPass = gpu.pipeline("build/lightpath.spv");
+    if(paired) cameraPass = gpu.pipeline("build/vertexcm.spv");
+    else if(p.algorithm == Config::kEyeLight) cameraPass = gpu.pipeline("build/preview.spv");
+    else if(p.algorithm == Config::kPathTracing) cameraPass = gpu.pipeline("build/pt.spv");
     auto elapsed = [&] { return std::chrono::duration<float>(Clock::now()-start).count(); };
     start = Clock::now();
     do
     {
         gpu.begin();
-        gpu.run(cameraPass, p, count);
+        if(lightPass) gpu.run(lightPass, p, count);
+        if(cameraPass) gpu.run(cameraPass, p, count);
         gpu.finish();
         ++p.iteration;
     } while(cfg.mMaxTime > 0 ? elapsed() < cfg.mMaxTime : p.iteration < uint(cfg.mIterations));

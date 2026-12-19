@@ -36,3 +36,12 @@ struct Mis
         }
     }
 };
+
+// Five 16-byte rows per stored non-specular vertex. Each column belongs to one path.
+struct Vertex
+{
+    float4 positionDepth, normalMat, incoming, flux, weights;
+    Surface bsdf() { return surface(int(normalMat.w),normalMat.xyz,incoming.xyz); }
+};
+[[vk::binding(5)]] RWStructuredBuffer<Vertex> vertices;
+[[vk::binding(6)]] RWStructuredBuffer<uint> lengths;
