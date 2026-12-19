@@ -9,6 +9,8 @@ def group(path):
     name = Path(path).stem
     if path == 'Makefile':
         return 'Build'
+    if path.startswith('tests/'):
+        return 'Tests'
     if path.startswith('tools/'):
         return 'Tools'
     if name in ('eyelight', 'preview'):
@@ -27,7 +29,7 @@ def snapshot(ref, root):
     sha = sp.check_output(['git', 'rev-parse', '--verify', ref+'^{commit}'], text=True).strip()
     print(sha)
     files = sp.check_output(['git', 'ls-tree', '-r', '--name-only', sha, '--',
-                             'src', 'gpu', 'tools', 'Makefile'], text=True)
+                             'src', 'gpu', 'tools', 'tests', 'Makefile'], text=True)
     for name in files.splitlines():
         dest = root / group(name) / name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +54,6 @@ with tempfile.TemporaryDirectory() as tmp:
     for part in sorted({p.name for root in (left,right) for p in root.iterdir()}):
         row = count(left/part, right/part)
         print(part, *row)
-        if part not in ('EL','Build','Tools'):
+        if part not in ('EL','Build','Tools','Tests'):
             total = [x+y for x,y in zip(total,row)]
     print('Renderer', *total)

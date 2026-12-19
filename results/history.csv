@@ -1,0 +1,12 @@
+from,to,original,final,modified,added,removed,changed,written,milestone
+a13690f,1763927,4005,4005,0,0,0,0,0,Document independent Vulkan port milestones and measurement protocol
+1763927,47005f4,4005,4018,1,13,0,14,14,Expose CPU reference controls and measure independent linear RGB runs and snapshot LOC
+47005f4,b4e7137,4018,4304,0,286,0,286,286,Run Slang eye-light preview on Vulkan and match CPU geometry on four scenes at 127x127
+b4e7137,ce1c037,4304,4541,4,237,0,241,241,"Port PT with diffuse, Phong, mirror and dielectric sampling and four emitter types; pass 4 CPU comparisons"
+ce1c037,729bbf4,4541,4660,4,119,0,123,123,Trace light paths on GPU with atomic camera splats; verify LT on all emitters
+729bbf4,6c31793,4660,4763,5,103,0,108,108,Connect stored light subpaths to camera subpaths with BPT MIS; pass four reference checks
+6c31793,e75af64,4763,4835,11,73,1,85,84,"Add GPU photon grid, PPM, BPM and VCM; flag noisy scene 3 BPM for higher-sample comparison"
+e75af64,3967608,4835,4854,17,19,0,36,36,"Use integer photon links, guard dispatch sizes and report GPU iterations; validate all 28 preview and rendering cases"
+3967608,54b702e,4854,4854,0,0,0,0,0,Record signed RGB deltas and compare tile means against independent CPU noise
+54b702e,51d2384,4854,5051,0,197,0,197,197,"Add CPU indexed OBJ geometry, transforms, material selection and stackless BVH with intersection tests"
+51d2384,ad9f0bb,5051,5123,3,75,3,81,78,Traverse shared indexed mesh BVH in Slang; pass six CPU comparisons with pyramid
